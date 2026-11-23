@@ -40,11 +40,47 @@ export interface FmLeague {
   fixtures?: { allMatches?: FmMatch[]; firstUnplayedMatch?: unknown };
 }
 
-/** «Clausura - Round 10» → { torneo «Clausura», jornada 10 }; «5» → { torneo «», jornada 5 }. */
+/**
+ * Escalera eliminatoria de FotMob, en orden de disputa.
+ *
+ * Vocabulario medido el 21/11/2026 en las 11 ligas americanas de la plataforma: «8th Finals» (Argentina),
+ * «Quarter-finals» y «Semi-finals» (Liga MX) y «Final» (Uruguay y Venezuela). «16th Finals» no se ha visto
+ * nunca; va en la lista porque si aparece sin estar, descoloca la numeración de todas las que vienen detrás.
+ */
+// Ya normalizadas (sin espacios ni guiones): es con lo que las compara `rondaEliminatoria`.
+const ELIMINATORIAS = ['16thfinals', '8thfinals', 'quarterfinals', 'semifinals', 'final'] as const;
+const RE_ELIMINATORIA = /\s*[-–]?\s*(16th\s*finals|8th\s*finals|quarter[-\s]?finals|semi[-\s]?finals|final)\s*$/i;
+const normaliza = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+/**
+ * Posición de una fase eliminatoria en la escalera, o `null` si la etiqueta es una jornada normal.
+ *
+ * Va aparte de `splitRound` porque esa devuelve `{ phase, round }` y hay pruebas que comparan ese objeto
+ * entero: añadirle un campo las rompería sin que el cambio lo necesite.
+ */
+export function rondaEliminatoria(label: string | number | undefined): number | null {
+  const m = String(label ?? '')
+    .trim()
+    .match(RE_ELIMINATORIA);
+  if (!m) return null;
+  const i = ELIMINATORIAS.indexOf(normaliza(m[1]) as (typeof ELIMINATORIAS)[number]);
+  return i < 0 ? null : i;
+}
+
+/**
+ * «Clausura - Round 10» → { torneo «Clausura», jornada 10 }; «5» → { torneo «», jornada 5 }.
+ *
+ * Las eliminatorias son del MISMO torneo que la fase regular, así que «Clausura - 8th Finals» tiene que dar
+ * torneo «Clausura», no la etiqueta entera. Hasta el 21/11/2026 no lo hacía: como ninguna de las dos
+ * sustituciones de abajo encajaba («Finals» no acaba en dígito), el torneo salía «Clausura - 8th Finals», y
+ * `parseFotmobLeague` se quedaba solo con esos 8 partidos y descartaba las 16 jornadas de la liga.
+ */
 export function splitRound(label: string | number | undefined): { phase: string; round: number | null } {
   const s = String(label ?? '').trim();
-  const n = s.match(/(\d+)\s*$/);
+  const eliminatoria = RE_ELIMINATORIA.test(s);
+  const n = eliminatoria ? null : s.match(/(\d+)\s*$/);
   const phase = s
+    .replace(RE_ELIMINATORIA, '')
     .replace(/\s*[-–]?\s*round\s*\d+\s*$/i, '')
     .replace(/\s*\d+\s*$/, '')
     .trim();
@@ -152,6 +188,28 @@ export function parseFotmobLeague(data: FmLeague, timeZone: string): { season: s
   const paralelos = gruposParalelos(todos, enCurso);
   const vigentes = [...enCurso, ...paralelos];
 
+  /*
+   * Las eliminatorias siguen numerando donde acaba la fase regular, que es como ya están guardadas las de
+   * temporadas anteriores: Argentina 2025 tiene J1-J16 la liga, J17 los octavos (16 partidos), J18 los
+   * cuartos (8), J19 las semis (4) y J20 las finales (2).
+   *
+   * Hace falta un número de verdad: `officialSources.getMatches` descarta con un aviso todo lo que llegue
+   * con `round: null` («la fuente no publica su jornada») y `getFixtures` lo salta sin decir nada.
+   *
+   * Se numera por el ORDEN de las fases presentes, no por su posición absoluta en la escalera: si una liga
+   * salta de octavos a la final, esta da J17 y J18 en vez de J17 y J21.
+   */
+  const ultimaJornada = Math.max(0, ...vigentes.map((m) => splitRound(etiqueta(m)).round ?? 0));
+  const escalera = [...new Set(vigentes.map((m) => rondaEliminatoria(etiqueta(m))).filter((i): i is number => i !== null))].sort(
+    (a, b) => a - b,
+  );
+  const jornadaDe = (m: FmMatch): number | null => {
+    const { round } = splitRound(etiqueta(m));
+    if (round !== null) return round;
+    const i = rondaEliminatoria(etiqueta(m));
+    return i === null ? null : ultimaJornada + escalera.indexOf(i) + 1;
+  };
+
   const matches: SourceMatch[] = [];
   for (const m of vigentes) {
     if (!m.status?.utcTime || !m.home?.name || !m.away?.name) continue;
@@ -160,7 +218,7 @@ export function parseFotmobLeague(data: FmLeague, timeZone: string): { season: s
     const goles = status === 'finished' ? m.status.scoreStr?.match(/^\s*(\d+)\s*-\s*(\d+)\s*$/) : null;
     matches.push({
       sourceId: String(m.id),
-      round: splitRound(etiqueta(m)).round,
+      round: jornadaDe(m),
       date,
       time,
       utc,

@@ -48,7 +48,12 @@ const partido = (homeGoals: number, awayGoals: number) =>
     awayFirstHalfGoals: null,
   }) as Match;
 /** 20 partidos: el local gana 8 (2-1), 6 empates (1-1) y el visitante gana 6 (1-2). */
-const LIGA = [...Array(8)].map(() => partido(2, 1)).concat([...Array(6)].map(() => partido(1, 1)), [...Array(6)].map(() => partido(1, 2)));
+/*
+ * 200 partidos con las mismas proporciones de siempre (8-6-6 ×10). Eran 20, y desde el 19/11/2026 el
+ * pick exige que la ventaja supere el margen de error de la frecuencia: con 20 partidos ese margen es
+ * de ±20 pp y ningún pick pasaría, que es justo lo que el filtro nuevo pretende.
+ */
+const LIGA = [...Array(80)].map(() => partido(2, 1)).concat([...Array(60)].map(() => partido(1, 1)), [...Array(60)].map(() => partido(1, 2)));
 
 /** 20 partidos de cada equipo en su condición: la confianza justa para el mínimo de 8/10. */
 const pick = (played = 20, liga = LIGA) => selectModelPick({ data: datos(played), rates: leagueRates(liga), settings: DEFAULT_RISK_SETTINGS });
@@ -56,8 +61,8 @@ const pick = (played = 20, liga = LIGA) => selectModelPick({ data: datos(played)
 describe('Pick del modelo', () => {
   it('mide la frecuencia de cada mercado en la liga', () => {
     const r = leagueRates(LIGA);
-    expect(r.get(selectionKey({ market: 'resultado', outcome: 'home' }))).toEqual({ rate: 0.4, n: 20 });
-    expect(r.get(selectionKey({ market: 'doble', outcome: '1X' }))).toEqual({ rate: 0.7, n: 20 });
+    expect(r.get(selectionKey({ market: 'resultado', outcome: 'home' }))).toEqual({ rate: 0.4, n: 200 });
+    expect(r.get(selectionKey({ market: 'doble', outcome: '1X' }))).toEqual({ rate: 0.7, n: 200 });
     // Sin tarjetas publicadas no hay frecuencia.
     expect(r.get(selectionKey({ market: 'tarjetas', side: 'over', line: 4.5 }))).toEqual({ rate: 0, n: 0 });
   });

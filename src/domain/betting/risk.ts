@@ -146,7 +146,17 @@ export function assessPickRisk(i: PickRiskInput): RiskAssessment {
     notes.push('Correlación alta con un pick pendiente del mismo partido.');
   }
   if (sinSkill) notes.push(`En el último backtest este mercado tuvo skill ${(i.validation!.skill! * 100).toFixed(1)} % (n = ${i.validation!.n}): el modelo no mejoró a la frecuencia base.`);
-  if (Math.abs(i.edge) >= 0.1) notes.push('Edge de 10 pp o más: con más frecuencia es un error del modelo que valor real.');
+  /*
+   * Aquí había un aviso de «edge de 10 pp o más: con más frecuencia es un error del modelo que valor
+   * real». Se quitó el 19/11/2026 porque la medición lo desmiente: sobre 2.825 picks históricos ya
+   * resueltos de 6 ligas, agrupados por el tamaño de su ventaja, los de 10-15 pp aciertan 84,8 % frente
+   * al 82,4 % que prometían (+2,33) y los de 15+ pp 82,8 % frente a 82,3 % (+0,48). No hay degradación
+   * en ninguna banda. El aviso saltaba en el 59 % de los picks y solo ensuciaba el veredicto.
+   *
+   * Lo que NO se tocó: `edgeRisk` sigue sumando 75 al componente `modelo` con 10 pp o más. Eso es el
+   * peso del riesgo, no un aviso, y cambiarlo mueve qué picks pasan el corte de «riesgo alto»: hace
+   * falta medirlo aparte antes de tocarlo.
+   */
   if (i.family === 'tarjetas') notes.push('Las tarjetas dependen del árbitro, que el modelo no conoce.');
   return { score: s, level, components, notes };
 }

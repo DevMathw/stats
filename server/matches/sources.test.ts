@@ -10,7 +10,7 @@ import {
   readBundesligaStats,
 } from './sources/bundesliga.ts';
 import { parseTffWeek } from './sources/tff.ts';
-import { fotmobCardMinimums, parseFotmobLeague, parseFotmobStats, splitRound, type FmMatch } from './sources/fotmob.ts';
+import { fotmobCardMinimums, parseFotmobLeague, parseFotmobStats, rondaEliminatoria, splitRound, type FmMatch } from './sources/fotmob.ts';
 import { AllSourcesFailed, fetchLeague, sameSeason } from './fetchLeague.ts';
 import { SourceError, type MatchSource, type SourceMatch, type SourceResult } from './types.ts';
 
@@ -141,6 +141,59 @@ describe('FotMob (secundaria)', () => {
   it('separa el torneo de la jornada', () => {
     expect(splitRound('Clausura - Round 10')).toEqual({ phase: 'Clausura', round: 10 });
     expect(splitRound('5')).toEqual({ phase: '', round: 5 });
+  });
+
+  /*
+   * Lo que fallaba hasta el 21/11/2026: «Clausura - 8th Finals» daba torneo «Clausura - 8th Finals» en vez
+   * de «Clausura», así que `parseFotmobLeague` tomaba ese como el torneo vigente y devolvía 8 partidos de
+   * 248, dejando fuera las 16 jornadas de la liga. En la Liga Profesional argentina eso dejó las jornadas
+   * 13 a 16 sin cargar y los octavos sin aparecer.
+   */
+  it('la eliminatoria es del mismo torneo que la fase regular', () => {
+    expect(splitRound('Clausura - 8th Finals')).toEqual({ phase: 'Clausura', round: null });
+    expect(splitRound('Apertura - Quarter-finals')).toEqual({ phase: 'Apertura', round: null });
+    expect(splitRound('Clausura - Final')).toEqual({ phase: 'Clausura', round: null });
+    // Uruguay la publica suelta, sin torneo delante.
+    expect(splitRound('Final')).toEqual({ phase: '', round: null });
+    expect(rondaEliminatoria('Clausura - 8th Finals')).toBe(1);
+    expect(rondaEliminatoria('Apertura - Semi-finals')).toBe(3);
+    expect(rondaEliminatoria('Clausura - Round 10')).toBeNull();
+  });
+
+  it('numera las eliminatorias detrás de la última jornada', () => {
+    const j = (n: number, id: number) => ({
+      id,
+      roundName: `Clausura - Round ${n}`,
+      home: { name: `L${id}` },
+      away: { name: `V${id}` },
+      status: { utcTime: `2026-10-${String(n).padStart(2, '0')}T20:00:00Z`, finished: true, scoreStr: '1 - 0' },
+    });
+    const r = parseFotmobLeague(
+      {
+        details: { selectedSeason: '2026 - Clausura' },
+        fixtures: {
+          firstUnplayedMatch: { firstUnplayedMatchId: '90' },
+          allMatches: [
+            j(1, 1),
+            j(2, 2),
+            j(3, 3),
+            { id: 90, roundName: 'Clausura - 8th Finals', home: { name: 'River' }, away: { name: 'Lanús' }, status: { utcTime: '2026-11-22T22:00:00Z', started: false } },
+            { id: 91, roundName: 'Clausura - Final', home: { name: 'Boca' }, away: { name: 'Racing' }, status: { utcTime: '2026-12-13T22:00:00Z', started: false } },
+          ],
+        },
+      },
+      'America/Argentina/Buenos_Aires',
+    );
+    // Las tres jornadas siguen igual y la escalera continúa en 4 y 5, no en 4 y 7: se numera por las fases
+    // presentes, no por su hueco en la escalera completa.
+    expect(r.matches.map((m) => [m.round, m.phase])).toEqual([
+      [1, 'Clausura'],
+      [2, 'Clausura'],
+      [3, 'Clausura'],
+      [4, 'Clausura'],
+      [5, 'Clausura'],
+    ]);
+    expect(r.notes).toEqual([]);
   });
 
   // Anzoátegui 0-3 Táchira (Liga FUTVE, 31/07/2026): FotMob lo publica terminado, «Awarded win» y sin estadísticas.

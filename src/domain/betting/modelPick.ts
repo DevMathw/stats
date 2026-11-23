@@ -20,6 +20,7 @@ import { QUALITY_LABEL, RISK_LABEL } from './labels';
 import { COUNT_MARKETS, estimateMarket, MIN_LEAGUE_COUNT_SAMPLE, outcomeOnScore, selectionKey, selectionLabel, settleSelection, type MarketEstimate } from './markets';
 import { minAcceptableOdds } from './odds';
 import { assessPickRisk, negativeSkill } from './risk';
+import { margenProporcion } from './viability';
 
 /**
  * Confianza mínima (0–10). Con CONFIDENCE_K = 5, unos 15 partidos de cada equipo en su condición con el dato completo:
@@ -182,6 +183,18 @@ function motivo(c: Omit<PickCandidate, 'reason'>, s: Ajustes, validation?: Model
   }
   if (c.lift < s.minEdge) {
     return { category: 'ventaja', text: `${pct(p)} frente a ${pct(c.league!.rate)} en la liga: ${pp(c.lift)}, por debajo del mínimo de ${pp(s.minEdge)}.` };
+  }
+  /*
+   * La frecuencia de la liga es una media muestral, y `MIN_LEAGUE_COUNT_SAMPLE` solo pide 20 partidos:
+   * con 20 y una frecuencia del 78 %, el margen al 95 % es de ±18 pp. Una ventaja de +4 pp contra eso no
+   * se distingue del ruido, y hasta el 19/11/2026 competía igual que una medida sobre 745 partidos.
+   */
+  const margen = margenProporcion(c.league!.rate, c.league!.n);
+  if (margen !== null && c.lift <= margen) {
+    return {
+      category: 'ventaja',
+      text: `${pp(c.lift)} no supera el margen de error de esa frecuencia (±${(margen * 100).toFixed(1)} pp con ${c.league!.n} partidos): no se distingue del ruido.`,
+    };
   }
   if (c.risk?.level === 'alto') return { category: 'riesgo', text: `Riesgo alto (${c.risk.score}/100).` };
   return null;

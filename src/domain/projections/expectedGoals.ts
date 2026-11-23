@@ -4,8 +4,10 @@
  *   blend = (W_BASE·base + W_FORM5·(promGF5 ?? base) + W_FORM10·(promGF10 ?? base)
  *            + W_XG·(promXG ?? base)) / (W_BASE+W_FORM5+W_FORM10+W_XG)
  *
- *   λL = MAX(0.1, (blendL + h2h) · (1 + sosL))
- *   λV = MAX(0.1, (blendV - h2h) · (1 + sosV))
+ *   λL = MAX(0.1, contraer((blendL + h2h) · (1 + sosL)))
+ *   λV = MAX(0.1, contraer((blendV - h2h) · (1 + sosV)))
+ *
+ * La contracción final es un añadido sobre el Excel, medido el 19/11/2026: ver `CONTRACCION_FINAL`.
  */
 import type {
   LeagueAverages,
@@ -18,6 +20,29 @@ import type {
 import { hasResult } from '../calculations/matchDerived';
 import { clamp } from '../probability/shrink';
 import { expectedFromStrengths, type MetricHistory, type Prior } from './expectedValues';
+
+/**
+ * Contracción final de λ hacia la media de la liga: `λ' = media + L · (λ − media)`.
+ *
+ * Es el mismo problema que ya se corrigió en corners y tarjetas (`expectedValues.ts`): encadenar
+ * ataque × defensa, forma, xG, H2H y SoS compone estimaciones ruidosas, y el resultado sale demasiado
+ * abierto. Medido el 19/11/2026 sobre 6.580 partidos de 6 ligas, la media general engañaba (−1,1 %)
+ * porque los dos errores se cancelan; por quintiles el modelo se pasaba un **8,7 % en los partidos de
+ * muchos goles** y se quedaba **14,2 % corto en los de pocos**.
+ *
+ * L se ajustó en el 70 % más antiguo (0,453) y se comprobó en el 30 % final, que el ajuste no vio: el
+ * desvío de los mercados Over 1.5/2.5/3.5 en la zona de pick baja de **−4,07 % a −0,71 %** y el Brier
+ * de 0,2122 a 0,2077. En muestra completa L salía 0,437, así que el valor es estable.
+ *
+ * **Solo se contrae el TOTAL, nunca la diferencia entre los dos lados.** Primero se aplicó a cada λ por
+ * separado y se midió el resultado: los mercados del total mejoraban mucho (Over 2.5 bajaba su ECE de
+ * 0,0360 a 0,0205; «ambos marcan» de 0,0339 a 0,0112 y su skill pasaba de negativo a positivo), pero el
+ * 1X2 y la doble oportunidad EMPEORABAN (Gana Local subía su ECE de 0,0267 a 0,0500). La razón es que
+ * contraer los dos lados comprime también su diferencia, y la diferencia es justo de lo que está hecho
+ * el 1X2 — que ya estaba bien calibrado. L se midió sobre el total, así que solo se aplica al total:
+ * `λL − λV` sale intacta.
+ */
+const CONTRACCION_FINAL = 0.45;
 
 export interface H2HResult {
   /** Ajuste en goles, ya acotado y escalado. Se SUMA al local y se RESTA al visitante. */
@@ -211,9 +236,16 @@ export function calculateExpectedGoals(input: ExpectedGoalsInput): ExpectedGoals
   const sosHome = calculateSosAdjustment(input.homeSos, averages.ppg, p.wSos);
   const sosAway = calculateSosAdjustment(input.awaySos, averages.ppg, p.wSos);
 
+  const crudoHome = (blendHome + h2h.adjustment) * (1 + sosHome);
+  const crudoAway = (blendAway - h2h.adjustment) * (1 + sosAway);
+  // Se contrae la suma hacia la media de la liga y se reparte conservando la diferencia original.
+  const mediaTotal = averages.homeGoalsFor + averages.awayGoalsFor;
+  const total = mediaTotal + CONTRACCION_FINAL * (crudoHome + crudoAway - mediaTotal);
+  const diferencia = crudoHome - crudoAway;
+
   return {
-    lambdaHome: Math.max(0.1, (blendHome + h2h.adjustment) * (1 + sosHome)),
-    lambdaAway: Math.max(0.1, (blendAway - h2h.adjustment) * (1 + sosAway)),
+    lambdaHome: Math.max(0.1, (total + diferencia) / 2),
+    lambdaAway: Math.max(0.1, (total - diferencia) / 2),
     breakdown: {
       baseHome,
       baseAway,
