@@ -10,7 +10,7 @@ import {
   readBundesligaStats,
 } from './sources/bundesliga.ts';
 import { parseTffWeek } from './sources/tff.ts';
-import { fotmobCardMinimums, parseFotmobLeague, parseFotmobStats, rondaEliminatoria, splitRound, type FmMatch } from './sources/fotmob.ts';
+import { fotmobCardMinimums, parseFotmobLeague, parseFotmobStats, subfase, splitRound, type FmMatch } from './sources/fotmob.ts';
 import { AllSourcesFailed, fetchLeague, sameSeason } from './fetchLeague.ts';
 import { SourceError, type MatchSource, type SourceMatch, type SourceResult } from './types.ts';
 
@@ -155,9 +155,10 @@ describe('FotMob (secundaria)', () => {
     expect(splitRound('Clausura - Final')).toEqual({ phase: 'Clausura', round: null });
     // Uruguay la publica suelta, sin torneo delante.
     expect(splitRound('Final')).toEqual({ phase: '', round: null });
-    expect(rondaEliminatoria('Clausura - 8th Finals')).toBe(1);
-    expect(rondaEliminatoria('Apertura - Semi-finals')).toBe(3);
-    expect(rondaEliminatoria('Clausura - Round 10')).toBeNull();
+    expect(subfase('Clausura - 8th Finals')).toEqual({ escalon: 1, ronda: null });
+    expect(subfase('Apertura - Semi-finals')).toEqual({ escalon: 3, ronda: null });
+    expect(subfase('Clausura - Round 10')).toBeNull();
+    expect(subfase('Clausura - Quadrangular - Round 1')).toEqual({ escalon: null, ronda: 1 });
   });
 
   it('numera las eliminatorias detrás de la última jornada', () => {
@@ -194,6 +195,45 @@ describe('FotMob (secundaria)', () => {
       [5, 'Clausura'],
     ]);
     expect(r.notes).toEqual([]);
+  });
+
+  /*
+   * Liga MX: numera su fase regular SIN prefijo («11») y sus eliminatorias CON él
+   * («Apertura - Quarter-finals»), y la temporada ya dice cuál es el torneo. Antes el filtro las separaba
+   * en dos grupos y la liga se quedaba en los 12 partidos de la fase final.
+   */
+  const ligaMx = (temporada: string) =>
+    parseFotmobLeague(
+      {
+        details: { selectedSeason: temporada },
+        fixtures: {
+          firstUnplayedMatch: { firstUnplayedMatchId: '5' },
+          allMatches: [
+            { id: 3, round: '10', home: { name: 'Pachuca' }, away: { name: 'Chivas' }, status: { utcTime: '2026-10-04T01:00:00Z', finished: true, scoreStr: '0 - 0' } },
+            { id: 4, round: '11', home: { name: 'Toluca' }, away: { name: 'Atlas' }, status: { utcTime: '2026-10-11T01:00:00Z', finished: true, scoreStr: '2 - 1' } },
+            { id: 5, roundName: 'Apertura - Quarter-finals', home: { name: 'Monterrey' }, away: { name: 'América' }, status: { utcTime: '2026-11-25T03:00:00Z', started: false } },
+            { id: 6, roundName: 'Apertura - Semi-finals', home: { name: 'Cruz Azul' }, away: { name: 'León' }, status: { utcTime: '2026-11-29T03:00:00Z', started: false } },
+          ],
+        },
+      },
+      'America/Mexico_City',
+    );
+
+  it('pliega el torneo que ya nombra la temporada: la fase regular y su eliminatoria son lo mismo', () => {
+    const r = ligaMx('2026/2027 - Apertura');
+    // Las dos jornadas sueltas se conservan y la fase final continúa en J12 y J13.
+    expect(r.matches.map((m) => m.round)).toEqual([10, 11, 12, 13]);
+    expect(r.notes).toEqual([]);
+  });
+
+  it('sin torneo en el nombre de la temporada no se pliega, y la eliminatoria suelta se descarta', () => {
+    // Sin «- Apertura» en la temporada, el filtro deja solo la fase final; sin jornada regular detrás de la
+    // que numerar, se devuelve `null` en vez de inventar una J1 que chocaría con la de verdad.
+    const r = ligaMx('2026');
+    expect(r.matches.map((m) => [m.round, m.phase])).toEqual([
+      [null, 'Apertura'],
+      [null, 'Apertura'],
+    ]);
   });
 
   // Anzoátegui 0-3 Táchira (Liga FUTVE, 31/07/2026): FotMob lo publica terminado, «Awarded win» y sin estadísticas.

@@ -47,24 +47,35 @@ export interface FmLeague {
  * «Quarter-finals» y «Semi-finals» (Liga MX) y «Final» (Uruguay y Venezuela). «16th Finals» no se ha visto
  * nunca; va en la lista porque si aparece sin estar, descoloca la numeración de todas las que vienen detrás.
  */
-// Ya normalizadas (sin espacios ni guiones): es con lo que las compara `rondaEliminatoria`.
+// Ya normalizadas (sin espacios ni guiones): es con lo que las compara `subfase`.
 const ELIMINATORIAS = ['16thfinals', '8thfinals', 'quarterfinals', 'semifinals', 'final'] as const;
-const RE_ELIMINATORIA = /\s*[-–]?\s*(16th\s*finals|8th\s*finals|quarter[-\s]?finals|semi[-\s]?finals|final)\s*$/i;
+/**
+ * Una fase final con su nombre y, si la trae, su propia numeración de jornadas.
+ *
+ * Dos formas distintas medidas el 21/11/2026:
+ *   - Escalera sin números: «Clausura - 8th Finals» (Argentina), «Apertura - Semi-finals» (Liga MX).
+ *   - Grupo con numeración propia: «Clausura - Quadrangular - Round 1» (Colombia y Venezuela), que
+ *     reinicia en 1 y por eso chocaba con la jornada 1 de la fase regular.
+ */
+const RE_SUBFASE =
+  // El guion de delante es opcional: Uruguay publica «Final» a secas, sin torneo.
+  /\s*[-–]?\s*(16th\s*finals|8th\s*finals|quarter[-\s]?finals|semi[-\s]?finals|final|quadrangular)(?:\s*[-–]\s*round\s*(\d+))?\s*$/i;
 const normaliza = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 
 /**
- * Posición de una fase eliminatoria en la escalera, o `null` si la etiqueta es una jornada normal.
+ * La fase final de una etiqueta, o `null` si es una jornada normal.
  *
- * Va aparte de `splitRound` porque esa devuelve `{ phase, round }` y hay pruebas que comparan ese objeto
- * entero: añadirle un campo las rompería sin que el cambio lo necesite.
+ * `escalon` es la posición en la escalera eliminatoria (`null` para el cuadrangular, que no es un peldaño)
+ * y `ronda` su numeración propia cuando la publica. Va aparte de `splitRound` porque esa devuelve
+ * `{ phase, round }` y hay pruebas que comparan ese objeto entero.
  */
-export function rondaEliminatoria(label: string | number | undefined): number | null {
+export function subfase(label: string | number | undefined): { escalon: number | null; ronda: number | null } | null {
   const m = String(label ?? '')
     .trim()
-    .match(RE_ELIMINATORIA);
+    .match(RE_SUBFASE);
   if (!m) return null;
   const i = ELIMINATORIAS.indexOf(normaliza(m[1]) as (typeof ELIMINATORIAS)[number]);
-  return i < 0 ? null : i;
+  return { escalon: i < 0 ? null : i, ronda: m[2] ? Number(m[2]) : null };
 }
 
 /**
@@ -77,10 +88,10 @@ export function rondaEliminatoria(label: string | number | undefined): number | 
  */
 export function splitRound(label: string | number | undefined): { phase: string; round: number | null } {
   const s = String(label ?? '').trim();
-  const eliminatoria = RE_ELIMINATORIA.test(s);
-  const n = eliminatoria ? null : s.match(/(\d+)\s*$/);
+  // Con fase final la jornada la da `subfase`: la que lleve pegada es suya, no de la liga.
+  const n = RE_SUBFASE.test(s) ? null : s.match(/(\d+)\s*$/);
   const phase = s
-    .replace(RE_ELIMINATORIA, '')
+    .replace(RE_SUBFASE, '')
     .replace(/\s*[-–]?\s*round\s*\d+\s*$/i, '')
     .replace(/\s*\d+\s*$/, '')
     .trim();
@@ -180,8 +191,24 @@ export function parseFotmobLeague(data: FmLeague, timeZone: string): { season: s
   const id = idPrimerSinJugar(data.fixtures?.firstUnplayedMatch);
   const referencia =
     todos.find((m) => String(m.id) === id) ?? [...todos].reverse().find((m) => m.status?.finished);
-  const torneo = splitRound(etiqueta(referencia ?? { id: '' })).phase;
-  const fase = todos.filter((m) => splitRound(etiqueta(m)).phase === torneo);
+  /*
+   * El torneo que ya nombra la temporada: «2026/2027 - Apertura» → «Apertura».
+   *
+   * Repetirlo en la etiqueta es redundante, y algunas ligas lo hacen a medias. La Liga MX numera su fase
+   * regular sin prefijo («11») y sus eliminatorias con él («Apertura - Quarter-finals»), así que el filtro
+   * de torneo las separaba en dos grupos y se quedaba con los 12 partidos de la fase final, descartando las
+   * 17 jornadas. Medido el 23/11/2026: plegar ese nombre deja la liga entera en un solo torneo y no cambia
+   * nada en las demás (Argentina, Colombia y Paraguay ya lo llevan en TODAS sus etiquetas; Uruguay, Chile,
+   * Bolivia, Brasil, Venezuela y Ecuador tienen temporadas sin torneo en el nombre, así que no se pliega).
+   */
+  const torneoTemporada = (data.details?.selectedSeason ?? '').split(/\s*[-–]\s*/).slice(1).join(' - ').trim();
+  const faseDe = (m: FmMatch) => {
+    const p = splitRound(etiqueta(m)).phase;
+    return p === torneoTemporada ? '' : p;
+  };
+
+  const torneo = faseDe(referencia ?? { id: '' });
+  const fase = todos.filter((m) => faseDe(m) === torneo);
   const bloque = torneosPorNumeracion(fase);
   const actual = (referencia && bloque.get(referencia)) || 0;
   const enCurso = fase.filter((m) => bloque.get(m) === actual);
@@ -200,14 +227,24 @@ export function parseFotmobLeague(data: FmLeague, timeZone: string): { season: s
    * salta de octavos a la final, esta da J17 y J18 en vez de J17 y J21.
    */
   const ultimaJornada = Math.max(0, ...vigentes.map((m) => splitRound(etiqueta(m)).round ?? 0));
-  const escalera = [...new Set(vigentes.map((m) => rondaEliminatoria(etiqueta(m))).filter((i): i is number => i !== null))].sort(
-    (a, b) => a - b,
-  );
+  const escalera = [
+    ...new Set(vigentes.map((m) => subfase(etiqueta(m))?.escalon).filter((i): i is number => i !== null && i !== undefined)),
+  ].sort((a, b) => a - b);
   const jornadaDe = (m: FmMatch): number | null => {
     const { round } = splitRound(etiqueta(m));
     if (round !== null) return round;
-    const i = rondaEliminatoria(etiqueta(m));
-    return i === null ? null : ultimaJornada + escalera.indexOf(i) + 1;
+    const sf = subfase(etiqueta(m));
+    /*
+     * Sin ninguna jornada numerada en el torneo vigente no hay detrás de qué numerar, y empezar en 1
+     * sería peor que no numerar: en la Liga MX, donde la fase regular va sin prefijo («11») y las
+     * eliminatorias con él («Apertura - Quarter-finals»), el filtro de torneo deja solo los 4 cuartos y
+     * estos entraban como «J1», chocando con la jornada 1 de verdad. Devolver `null` los descarta con el
+     * aviso de `officialSources`, que es lo que hacía antes y no inventa una jornada falsa.
+     */
+    if (!sf || ultimaJornada === 0) return null;
+    // El cuadrangular numera desde 1: se desplaza detrás de la fase regular (Colombia: J19 + 1 = J20).
+    if (sf.ronda !== null) return ultimaJornada + sf.ronda;
+    return sf.escalon === null ? null : ultimaJornada + escalera.indexOf(sf.escalon) + 1;
   };
 
   const matches: SourceMatch[] = [];
