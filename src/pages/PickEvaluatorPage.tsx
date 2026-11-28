@@ -230,7 +230,7 @@ export function PickEvaluatorPage() {
           <Card
             title="Últimos picks"
             right={
-              <span className="flex items-center gap-2">
+              <span className="flex flex-wrap items-center justify-end gap-2">
                 <Procedencia de="dato" />
                 <ButtonLink to="/historial?tipo=simple" size="sm" variant="ghost">
                   Ver historial
@@ -338,7 +338,7 @@ export function PickEvaluatorPage() {
                 <Card
                   title="Kelly y stake"
                   right={
-                    <span className="flex items-center gap-2">
+                    <span className="flex flex-wrap items-center justify-end gap-2">
                       <Procedencia de="modelo" />
                       <Badge tone={ESTADO_STAKE[ev.stake.status].tono}>{ESTADO_STAKE[ev.stake.status].texto}</Badge>
                     </span>
@@ -388,7 +388,7 @@ export function PickEvaluatorPage() {
                 <Card
                   title="Riesgo y datos"
                   right={
-                    <span className="flex items-center gap-2">
+                    <span className="flex flex-wrap items-center justify-end gap-2">
                       <Procedencia de="modelo" />
                       {ev.risk && <RiskBadge risk={ev.risk} />}
                     </span>

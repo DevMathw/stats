@@ -130,7 +130,7 @@ export function BankrollPage() {
         <div className="space-y-4">
           <Card
             title={
-              <span className="flex items-center gap-2">
+              <span className="flex flex-wrap items-center justify-end gap-2">
                 <UserRound size={14} className="text-faint" aria-hidden /> Perfil
               </span>
             }
@@ -179,7 +179,7 @@ export function BankrollPage() {
 
           <Card
             title={
-              <span className="flex items-center gap-2">
+              <span className="flex flex-wrap items-center justify-end gap-2">
                 <PiggyBank size={14} className="text-faint" aria-hidden /> Wallet
               </span>
             }
@@ -267,7 +267,7 @@ export function BankrollPage() {
         title="Movimientos"
         subtitle="Cada stake, retorno, pérdida, reembolso y depósito, con el saldo disponible tras cada uno"
         right={
-          <span className="flex items-center gap-2">
+          <span className="flex flex-wrap items-center justify-end gap-2">
             <Procedencia de="dato" />
             <SegmentedControl
               size="sm"

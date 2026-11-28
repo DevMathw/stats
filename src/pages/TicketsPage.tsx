@@ -194,7 +194,7 @@ export function TicketsPage() {
         <div className="min-w-0 space-y-4">
           <Card
             title={
-              <span className="flex items-center gap-2">
+              <span className="flex flex-wrap items-center justify-end gap-2">
                 <Layers size={14} className="text-faint" aria-hidden /> Ticket #{String(profile.ticketCounter + 1).padStart(3, '0')}
               </span>
             }
@@ -236,7 +236,10 @@ export function TicketsPage() {
                           <td className="num text-muted">{i + 1}</td>
                           <td>
                             {d ? (
-                              <span className="block">
+                              // `whitespace-normal`: las celdas de `table.data` van en una sola línea, y con
+                              // los dos nombres de equipo seguidos la tabla medía 478 px en una pantalla de
+                              // 375. En móvil el nombre parte de línea y la tabla cabe.
+                              <span className="block max-md:whitespace-normal">
                                 <span className="block font-medium">{nombre}</span>
                                 <span className="block text-[11px] text-muted">
                                   {d.fixture.homeTeamName} – {d.fixture.awayTeamName} · <KickoffTime match={d.fixture} variant="linea" />
@@ -304,7 +307,7 @@ export function TicketsPage() {
                 <Card
                   title="Análisis del ticket"
                   right={
-                    <span className="flex items-center gap-2">
+                    <span className="flex flex-wrap items-center justify-end gap-2">
                       <Procedencia de="modelo" />
                       {ev.risk && <RiskBadge risk={ev.risk} />}
                     </span>

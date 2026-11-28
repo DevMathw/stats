@@ -38,7 +38,8 @@ export function PerformancePage() {
         </>
       }
       actions={
-        <span className="flex items-center gap-2">
+        /* `flex-wrap`: la etiqueta y el selector juntos no caben en 375 px y sacaban la página de madre. */
+        <span className="flex flex-wrap items-center justify-end gap-2">
           {/* Toda la pantalla son apuestas ya liquidadas: ni una cifra de aquí la estima el modelo. */}
           <Procedencia de="dato">picks ya liquidados</Procedencia>
         <SegmentedControl
