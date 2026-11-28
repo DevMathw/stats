@@ -14,7 +14,8 @@ import { TeamCrest } from '../TeamLabel';
 import { LeagueLabel } from '../LeagueLabel';
 import { KickoffTime } from '../Kickoff';
 import { RoundLabel } from '../RoundLabel';
-import { Badge, ProbSplit } from '../ui';
+import { Badge, Procedencia } from '../ui';
+import { ProbSpine } from './ProbSpine';
 import { useStore } from '../../store/useStore';
 import { teamDisplay } from '../../domain/models/teamDisplay';
 
@@ -40,28 +41,19 @@ function Lado({ teamId, name, goles, lado }: { teamId: string; name: string; gol
 }
 
 export function MatchHero({ fixture: f, projection: p }: { fixture: Fixture; projection: MatchProjection }) {
-  const tramos = [
-    { label: `Gana ${f.homeTeamName}`, value: p.probs1x2.home, color: 'var(--series-3)' },
-    { label: 'Empate', value: p.probs1x2.draw, color: 'var(--series-2)' },
-    { label: `Gana ${f.awayTeamName}`, value: p.probs1x2.away, color: 'var(--series-1)' },
-  ];
-
   return (
-    <section className="overflow-hidden rounded-card border border-border bg-surface shadow-card">
-      {/* Contexto del partido: competición, jornada, cuándo y en qué estado está. */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border bg-surface-2 px-4 py-2.5 text-[12px] text-muted">
+    <section className="cesped halo overflow-hidden rounded-card border border-border bg-surface shadow-card">
+      {/* Contexto del partido: de dónde sale lo de abajo, competición, jornada, cuándo y en qué estado. */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border px-4 py-2.5 text-[12px] text-muted">
+        <Procedencia de="modelo" />
         <LeagueLabel leagueId={f.leagueId} size="sm" link />
-        <span className="text-faint" aria-hidden>
-          ·
-        </span>
-        <RoundLabel match={f} />
-        <span className="text-faint" aria-hidden>
-          ·
-        </span>
-        <KickoffTime match={f} variant="tarjeta" />
-        <span className="ml-auto">
-          <Badge tone={f.status === 'Programado' ? 'neutral' : 'accent'}>{f.status}</Badge>
-        </span>
+        <RoundLabel match={f} className="text-faint" />
+        <KickoffTime match={f} variant="tarjeta" className="text-faint" />
+        {f.status !== 'Programado' && (
+          <span className="ml-auto">
+            <Badge tone="warning">{f.status}</Badge>
+          </span>
+        )}
       </div>
 
       <div className="px-4 py-5">
@@ -84,18 +76,9 @@ export function MatchHero({ fixture: f, projection: p }: { fixture: Fixture; pro
           <Lado teamId={f.awayTeamId} name={f.awayTeamName} goles={p.expectedGoalsAway} lado="visitante" />
         </div>
 
-        {/* Reparto del 1X2: una barra en vez de tres cifras que hay que comparar a mano. */}
-        <div className="mt-5 space-y-1.5">
-          <ProbSplit parts={tramos} height="h-2.5" />
-          <div className="flex justify-between gap-2 text-[12px] text-muted tabular-nums">
-            {tramos.map((t, i) => (
-              <span key={t.label} className="flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-sm" style={{ background: t.color }} aria-hidden />
-                <span className="font-medium text-text">{['1', 'X', '2'][i]}</span>
-                {(t.value * 100).toFixed(1)} %
-              </span>
-            ))}
-          </div>
+        {/* La misma barra 1X2 que en las listas: el elemento que repite toda la aplicación. */}
+        <div className="mt-5">
+          <ProbSpine probs={p.probs1x2} alto="h-2.5" />
         </div>
       </div>
     </section>

@@ -38,8 +38,9 @@ interface Props {
   /**
    * `tabla`: día y mes en móvil, fecha entera en pantalla grande (se comparan fechas entre filas).
    * `linea`: fecha y hora seguidas. `tarjeta`: `sáb 20 sep · 12:45`, para leer un partido suelto.
+   * `hora`: solo `12:45`, para una lista YA agrupada por día, donde repetir la fecha en cada fila sobra.
    */
-  variant?: 'tabla' | 'linea' | 'tarjeta';
+  variant?: 'tabla' | 'linea' | 'tarjeta' | 'hora';
   className?: string;
 }
 
@@ -62,6 +63,22 @@ export function KickoffTime({ match, variant = 'tabla', className = '' }: Props)
           <span className={k.zone === 'sede' ? 'font-medium text-warning-text' : 'font-medium'}>
             {k.time}
             {k.zone === 'sede' && <span aria-hidden> ·sede</span>}
+          </span>
+        )}
+      </span>
+    );
+  }
+
+  if (variant === 'hora') {
+    // Sin hora publicada se escribe «—» y no la fecha: en una lista agrupada por día, la fecha ya está
+    // arriba y repetirla aquí haría creer que ese partido es de otro día.
+    return (
+      <span className={`tabular-nums ${className}`} title={title}>
+        {k.time ?? <span className="text-faint">—</span>}
+        {k.time && k.zone === 'sede' && (
+          <span className="text-warning-text" aria-hidden>
+            {' '}
+            ·sede
           </span>
         )}
       </span>

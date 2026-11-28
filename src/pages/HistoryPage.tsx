@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Ban, FlaskConical, History, Play, SlidersHorizontal, TriangleAlert } from 'lucide-react';
 import type { BetStatus, MarketFamily, RiskLevel } from '../types/betting';
-import { Button, Callout, Card, Empty, Field, IconButton, PageHeader, Skeleton, Tabs, inputClass } from '../components/ui';
+import { Button, Callout, Card, Empty, Field, IconButton, inputClass, PageHeader, Procedencia, Skeleton, Tabs } from '../components/ui';
 import { DataTable, type Column } from '../components/DataTable';
 import { toast } from '../components/Toast';
 import { Figure, MetricValue, RiskBadge, StatusBadge, money, pct, signedMoney } from '../components/Betting/BetUi';
@@ -44,7 +44,16 @@ export function HistoryPage() {
   const tab = params.get('tab') === 'backtest' ? 'backtest' : 'historial';
   return (
     <div>
-      <PageHeader title="Historial y backtesting" description="Tus picks y tickets con sus métricas, y la validación del modelo con partidos ya jugados." />
+      {/*
+        * Las dos pestañas son OBSERVADO, y conviene decirlo: el backtest es la trampa de esta pantalla,
+        * porque parece una predicción y es justo lo contrario —el modelo medido contra partidos que ya
+        * se jugaron.
+        */}
+      <PageHeader
+        title="Historial y backtesting"
+        description="Tus picks y tickets con sus métricas, y la validación del modelo con partidos ya jugados."
+        actions={<Procedencia de="dato">resultados ya conocidos</Procedencia>}
+      />
       <Card>
         <Tabs
           tabs={[
@@ -369,8 +378,10 @@ function BetHistory({ tipoInicial }: { tipoInicial: Filtros['tipo'] }) {
         pageSize={15}
         initialSort={{ id: 'fecha', dir: 'desc' }}
         renderDetail={detalle}
-        // Las 12 columnas no caben en un teléfono: por debajo de `md` cada apuesta es una tarjeta.
+        // Las 12 columnas no caben en un teléfono: por debajo de `md` cada apuesta es una fila, con la
+        // misma retícula que las listas de partidos para que toda la aplicación se lea igual.
         card={(b) => <BetCard b={b} cur={cur} />}
+        cardLayout="lista"
         actions={(b) =>
           b.status === 'pendiente' ? (
             <IconButton

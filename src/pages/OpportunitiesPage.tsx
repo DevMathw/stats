@@ -17,8 +17,8 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Award, CalendarX, SearchX } from 'lucide-react';
 import { FilterBar } from '../components/Filters/FilterBar';
-import { Card, Empty, PageHeader, SectionTitle, Stat, StatRow } from '../components/ui';
-import { MatchCard } from '../components/Match/MatchCard';
+import { Card, Empty, PageHeader, Procedencia, SectionTitle, Stat, StatRow } from '../components/ui';
+import { MatchRow } from '../components/Match/MatchRow';
 import { useModelPicks } from '../components/Betting/useFixtureData';
 import { MIN_CONFIDENCE, PICK_PROBABILITY } from '../domain/betting/modelPick';
 import { FAMILY_LABEL, MARKET_FAMILIES, marketFamily, type MarketFamily } from '../domain/betting/marketFamily';
@@ -131,6 +131,7 @@ export function OpportunitiesPage() {
       <PageHeader
         title="Oportunidades"
         description="Los partidos pendientes en los que el modelo encuentra un pick. Sin cuotas de ninguna casa: la referencia es lo habitual en cada competición. Son estimaciones, no pronósticos seguros."
+        actions={<Procedencia de="modelo">picks y probabilidades</Procedencia>}
       />
       <FilterBar show={['country', 'league', 'team', 'round', 'dates']} />
 
@@ -224,9 +225,10 @@ export function OpportunitiesPage() {
             >
               <span className="first-letter:uppercase">{longDate(dia)}</span>
             </SectionTitle>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {/* En filas: esta pantalla es una lista de oportunidades para comparar, no fichas sueltas. */}
+            <div className="overflow-hidden rounded-card border border-border bg-surface">
               {lista.map((p) => (
-                <MatchCard key={p.fixtureId} p={p} pick={picks.get(p.fixtureId)} />
+                <MatchRow key={p.fixtureId} p={p} pick={picks.get(p.fixtureId)} conLiga />
               ))}
             </div>
           </section>

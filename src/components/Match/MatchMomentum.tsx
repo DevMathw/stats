@@ -55,6 +55,19 @@ export function MatchMomentum({ match }: { match: Match | Fixture }) {
     [match, league, aliases],
   );
 
+  /*
+   * Se consulta al montar, sin esperar a que nadie pulse nada.
+   *
+   * El botón «Ver momentum» tenía sentido cuando esta tarjeta iba la última de ocho en una pila: nadie
+   * quería una petición a la fuente por cada partido que abría. Ahora vive en su propia pestaña, así que
+   * abrirla YA es la decisión de consultar; pedir un segundo clic para ver lo único observado de la
+   * pantalla era un peaje sin motivo. El botón se queda para reintentar y para refrescar a mano.
+   */
+  useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- es el caso que la propia regla permite: sincronizar con un sistema externo (la fuente del partido). El «cargando» forma parte de esa sincronización.
+    if (league) void cargar();
+  }, [league, cargar]);
+
   // En vivo se refresca solo; terminado, una consulta y ya.
   useEffect(() => {
     if (estado !== 'listo' || !vivo.current) return;
@@ -92,7 +105,7 @@ export function MatchMomentum({ match }: { match: Match | Fixture }) {
         <span className="flex items-center gap-2">
           {momentum?.ongoing && <Badge tone="accent">En juego · se actualiza solo</Badge>}
           <Button onClick={() => void cargar()} loading={estado === 'cargando'} disabled={!league}>
-            {estado === 'cargando' ? 'Consultando…' : momentum ? <RefreshCw size={14} aria-hidden /> : 'Ver momentum'}
+            {estado === 'cargando' ? 'Consultando…' : <RefreshCw size={14} aria-hidden />}
           </Button>
         </span>
       }
@@ -100,12 +113,7 @@ export function MatchMomentum({ match }: { match: Match | Fixture }) {
       <div className="p-3">
         {!league && <p className="text-[13px] text-muted">La competición de este partido no está dada de alta.</p>}
 
-        {estado === 'inicio' && league && (
-          <p className="flex items-center gap-2 text-[13px] text-muted">
-            <Activity size={15} className="text-faint" aria-hidden />
-            Pulsa «Ver momentum» para consultar la cronología del partido en su fuente.
-          </p>
-        )}
+        {estado === 'inicio' && league && <Skeleton className="h-[190px] w-full" />}
 
         {momentum && momentum.points.length > 0 && (
           <>

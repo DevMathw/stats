@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Calculator, CircleCheck, FlaskConical, Plus, TriangleAlert } from 'lucide-react';
 import type { Selection } from '../types/betting';
-import { Badge, Button, ButtonLink, Callout, Card, Empty, Field, PageHeader, Skeleton, inputClass } from '../components/ui';
+import { Badge, Button, ButtonLink, Callout, Card, Empty, Field, inputClass, PageHeader, Procedencia, Skeleton } from '../components/ui';
 import { TeamLabel } from '../components/TeamLabel';
 import { LeagueLabel } from '../components/LeagueLabel';
 import { RoundLabel } from '../components/RoundLabel';
@@ -227,7 +227,17 @@ export function PickEvaluatorPage() {
             </div>
           </Card>
 
-          <Card title="Últimos picks" right={<ButtonLink to="/historial?tipo=simple" size="sm" variant="ghost">Ver historial</ButtonLink>}>
+          <Card
+            title="Últimos picks"
+            right={
+              <span className="flex items-center gap-2">
+                <Procedencia de="dato" />
+                <ButtonLink to="/historial?tipo=simple" size="sm" variant="ghost">
+                  Ver historial
+                </ButtonLink>
+              </span>
+            }
+          >
             {recientes.length === 0 ? (
               <Empty>Aún no has registrado picks en este ciclo.</Empty>
             ) : (
@@ -319,12 +329,21 @@ export function PickEvaluatorPage() {
                 )}
               </Card>
 
-              <Card title="Todas las líneas del mercado" subtitle="Probabilidad del modelo y cuota justa (1 / probabilidad). ↺ = probabilidad de devolución. Pulsa una celda para evaluarla">
+              <Card title="Todas las líneas del mercado" right={<Procedencia de="modelo" />} subtitle="Probabilidad del modelo y cuota justa (1 / probabilidad). ↺ = probabilidad de devolución. Pulsa una celda para evaluarla">
                 {estimar && <LineLadder value={selection} onChange={(s) => setQuery(fixtureId, s)} estimate={estimar} homeName={home} awayName={away} />}
               </Card>
 
               <div className="grid gap-4 xl:grid-cols-2">
-                <Card title="Kelly y stake" right={<Badge tone={ESTADO_STAKE[ev.stake.status].tono}>{ESTADO_STAKE[ev.stake.status].texto}</Badge>}>
+                {/* El stake sale de una probabilidad estimada: el importe es tan bueno como esa estimación. */}
+                <Card
+                  title="Kelly y stake"
+                  right={
+                    <span className="flex items-center gap-2">
+                      <Procedencia de="modelo" />
+                      <Badge tone={ESTADO_STAKE[ev.stake.status].tono}>{ESTADO_STAKE[ev.stake.status].texto}</Badge>
+                    </span>
+                  }
+                >
                   <div className="space-y-4 p-4">
                     {ev.stake.kellyFull !== null && ev.stake.kellyFull > 0 ? (
                       <KellyMeter full={ev.stake.kellyFull} applied={ev.bankroll > 0 ? ev.stake.stake / ev.bankroll : null} cap={profile.settings.maxKellyPct} />
@@ -366,7 +385,15 @@ export function PickEvaluatorPage() {
                   </div>
                 </Card>
 
-                <Card title="Riesgo y datos" right={ev.risk && <RiskBadge risk={ev.risk} />}>
+                <Card
+                  title="Riesgo y datos"
+                  right={
+                    <span className="flex items-center gap-2">
+                      <Procedencia de="modelo" />
+                      {ev.risk && <RiskBadge risk={ev.risk} />}
+                    </span>
+                  }
+                >
                   <div className="space-y-3 p-4">
                     {ev.risk ? (
                       <div className="space-y-2">

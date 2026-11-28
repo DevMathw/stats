@@ -1,8 +1,8 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Calculator, FlaskConical, Plus, Target } from 'lucide-react';
 import type { Selection } from '../types/betting';
-import { BackLink, ButtonLink, Callout, Card, Empty, IconButton } from '../components/ui';
+import { BackLink, ButtonLink, Callout, Card, Empty, IconButton, Procedencia, Tabs } from '../components/ui';
 import { InfoTip } from '../components/InfoTip';
 import { toast } from '../components/Toast';
 import { ModelComposition } from '../components/Match/ModelComposition';
@@ -92,6 +92,7 @@ export function FixtureDetailPage() {
   const { fixtureId = '' } = useParams();
   const id = decodeURIComponent(fixtureId);
   const getData = useFixtureData();
+  const [tab, setTab] = useState<'resumen' | 'momentum' | 'mercados' | 'modelo'>('resumen');
   const data = useMemo(() => getData(id), [getData, id]);
   const profile = useActiveProfile();
   const addDraftLeg = useBetting((s) => s.addDraftLeg);
@@ -158,33 +159,74 @@ export function FixtureDetailPage() {
 
   return (
     <div className="space-y-4">
-      <BackLink to="/proyecciones">Proyecciones</BackLink>
-
-      {/* El partido primero y grande: es de lo que va toda la pantalla. */}
-      <MatchHero fixture={f} projection={p} />
-
-      <div className="flex flex-wrap justify-end gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <BackLink to="/proyecciones">Proyecciones</BackLink>
         <ButtonLink to={`/picks?f=${encodeURIComponent(f.id)}`} variant="primary">
           <Calculator size={14} aria-hidden /> Evaluar pick
         </ButtonLink>
       </div>
 
-      <Callout tone="warning" icon={<FlaskConical size={16} />}>
-        Todo lo que ves aquí son <strong>estimaciones del modelo</strong>, no hechos ni pronósticos seguros. Un 60 % significa que, en partidos con estas
-        cifras, el evento ocurriría unas 6 de cada 10 veces si el modelo estuviera bien calibrado. Cómo lo está de verdad se mide en{' '}
-        <Link to="/historial?tab=backtest" className="font-medium underline">
-          Historial → Backtesting
-        </Link>
-        .
-      </Callout>
+      {/* El partido primero y grande: es de lo que va toda la pantalla. */}
+      <MatchHero fixture={f} projection={p} />
 
-      {/* Qué está moviendo la proyección, antes de las 56 probabilidades de los mercados. */}
-      <div className="grid gap-4 xl:grid-cols-2">
-        <AiInsight projection={p} />
-        {pick && <ModelPickCard result={pick} fixtureId={f.id} />}
-      </div>
+      {/*
+        * Cuatro pestañas en vez de ocho tarjetas apiladas.
+        *
+        * Esta pantalla llegó a medir más de cinco pantallas de alto: el momentum, que es el único dato
+        * OBSERVADO que hay aquí, quedaba el último del todo y detrás de un botón «cargar». Ahora cada
+        * pregunta tiene su sitio: qué pasa en el campo, qué estima el modelo, qué pagan los mercados y
+        * de dónde sale todo. Ninguna tarjeta se ha quitado; solo han dejado de ir todas a la vez.
+        */}
+      <Card>
+        <Tabs
+          tabs={[
+            { id: 'resumen' as const, label: 'Resumen' },
+            { id: 'momentum' as const, label: 'Momentum' },
+            { id: 'mercados' as const, label: 'Mercados' },
+            { id: 'modelo' as const, label: 'Modelo' },
+          ]}
+          active={tab}
+          onChange={setTab}
+        />
+      </Card>
 
-      <div className="grid gap-4 xl:grid-cols-2">
+      {tab === 'resumen' && (
+        <>
+          {/* Qué está moviendo la proyección, antes de las 56 probabilidades de los mercados. */}
+          <div className="grid gap-4 xl:grid-cols-2">
+            <AiInsight projection={p} />
+            {pick && <ModelPickCard result={pick} fixtureId={f.id} />}
+          </div>
+
+          <Card
+            title="Proyección estadística"
+            subtitle="Valores esperados del modelo y el intervalo que contiene el 80 % central de su distribución"
+            right={<Procedencia de="modelo" />}
+          >
+            <div className="grid gap-4 p-4 sm:grid-cols-3">
+              <Proyeccion titulo="Goles" e={goles} total={p.expectedGoalsTotal} local={p.expectedGoalsHome} visitante={p.expectedGoalsAway} />
+              <Proyeccion titulo="Corners" e={corners} total={p.expectedCornersTotal} local={p.expectedCornersHome} visitante={p.expectedCornersAway} />
+              <Proyeccion titulo="Tarjetas amarillas" e={tarjetas} total={p.expectedCardsTotal} local={p.expectedCardsHome} visitante={p.expectedCardsAway} />
+            </div>
+          </Card>
+        </>
+      )}
+
+      {/* Lo único observado de la pantalla: lo que la fuente publica del partido en curso o ya jugado. */}
+      {tab === 'momentum' && <MatchMomentum match={f} />}
+
+      {tab === 'mercados' && (
+        <>
+          <Callout tone="warning" icon={<FlaskConical size={16} />}>
+            Todo lo que ves aquí son <strong>estimaciones del modelo</strong>, no hechos ni pronósticos seguros. Un 60 % significa que, en partidos con estas
+            cifras, el evento ocurriría unas 6 de cada 10 veces si el modelo estuviera bien calibrado. Cómo lo está de verdad se mide en{' '}
+            <Link to="/historial?tab=backtest" className="font-medium underline">
+              Historial → Backtesting
+            </Link>
+            .
+          </Callout>
+
+          <div className="grid gap-4 xl:grid-cols-2">
         {GRUPOS.map((g, gi) => {
           const ref = estimados[gi][0].e;
           return (
@@ -212,24 +254,18 @@ export function FixtureDetailPage() {
             </Card>
           );
         })}
-      </div>
+          </div>
+        </>
+      )}
 
-      <Card title="Proyección estadística" subtitle="Valores esperados del modelo y el intervalo que contiene el 80 % central de su distribución">
-        <div className="grid gap-4 p-4 sm:grid-cols-3">
-          <Proyeccion titulo="Goles" e={goles} total={p.expectedGoalsTotal} local={p.expectedGoalsHome} visitante={p.expectedGoalsAway} />
-          <Proyeccion titulo="Corners" e={corners} total={p.expectedCornersTotal} local={p.expectedCornersHome} visitante={p.expectedCornersAway} />
-          <Proyeccion titulo="Tarjetas amarillas" e={tarjetas} total={p.expectedCardsTotal} local={p.expectedCardsHome} visitante={p.expectedCardsAway} />
-        </div>
-      </Card>
-
-      <Card title="Composición del modelo" subtitle="De dónde salen los goles esperados">
-        <ModelComposition p={p} />
-      </Card>
-
-      <ModelPredictions fixture={f} />
-
-      {/* Solo tiene datos cuando el partido ya ha empezado; antes, la fuente dice que aún no ha empezado. */}
-      <MatchMomentum match={f} />
+      {tab === 'modelo' && (
+        <>
+          <Card title="Composición del modelo" subtitle="De dónde salen los goles esperados" right={<Procedencia de="modelo" />}>
+            <ModelComposition p={p} />
+          </Card>
+          <ModelPredictions fixture={f} />
+        </>
+      )}
     </div>
   );
 }

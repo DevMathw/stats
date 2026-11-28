@@ -542,7 +542,8 @@ export function LineLadder({
             activa ? 'border-accent ring-1 ring-accent/30' : 'border-transparent hover:border-border-strong'
           }`}
         >
-          {p !== null && <span aria-hidden className="absolute inset-y-0 left-0 bg-accent-soft" style={{ width: `${p * 100}%` }} />}
+          {/* La trama de fondo es la probabilidad estimada del mercado: violeta, no el verde de los datos. */}
+          {p !== null && <span aria-hidden className="absolute inset-y-0 left-0 bg-ai-soft" style={{ width: `${p * 100}%` }} />}
           <span className="relative font-semibold">{p === null ? '—' : `${(p * 100).toFixed(1)} %`}</span>
           <span className="relative text-muted">
             {p ? (1 / p).toFixed(2) : ''}

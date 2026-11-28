@@ -1,17 +1,20 @@
 import { lazy, Suspense, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, CalendarClock, Database, Flame, Target, Trophy } from 'lucide-react';
+import { ArrowRight, CalendarClock, Database, Flame, Trophy } from 'lucide-react';
 import { FilterBar } from '../components/Filters/FilterBar';
 import { CountryFlag, LeagueLabel } from '../components/LeagueLabel';
 import { DataTable, type Column } from '../components/DataTable';
-import { Badge, ButtonLink, Card, Empty, PageHeader, SectionTitle, Skeleton, Stat, StatRow } from '../components/ui';
+import { Badge, ButtonLink, Card, Empty, PageHeader, SectionTitle, Skeleton } from '../components/ui';
+import { CardGroupHeader, agruparSeguidas } from '../components/CardGroup';
 import { fmt, fmtInt, fmtPct } from '../utils/format';
 import { applyFilters, calculateKpis, calculateLeagueSummary, roundTrend, type LeagueSummaryRow } from '../domain/statistics/dashboard';
 import { describeLeagueRounds } from '../domain/statistics/leagueRounds';
 import type { StandingRow, TeamStats } from '../types';
 import { useStore } from '../store/useStore';
 import { TeamLabel } from '../components/TeamLabel';
-import { MatchCard } from '../components/Match/MatchCard';
+import { MatchHeroCard } from '../components/Match/MatchHeroCard';
+import { MatchRow } from '../components/Match/MatchRow';
+import { useModelPicks } from '../components/Betting/useFixtureData';
 
 // El unico grafico del dashboard, y queda bajo la primera pantalla: su libreria no tiene por que entrar en el arranque.
 const TrendChart = lazy(() => import('../components/Charts/TrendChart'));
@@ -34,14 +37,29 @@ export function DashboardPage() {
   const standings = focusLeague ? (derived.standingsByLeague.get(focusLeague) ?? []) : [];
   const rounds = focusLeague ? derived.roundsByLeague.get(focusLeague) : undefined;
 
-  const upcoming = useMemo(
-    () =>
-      [...derived.projections]
-        .filter((p) => !filters.leagueId || p.leagueId === filters.leagueId)
-        .sort((a, b) => a.date.localeCompare(b.date))
-        .slice(0, 6),
-    [derived.projections, filters.leagueId],
-  );
+  /**
+   * Los próximos partidos, agrupables por competición.
+   *
+   * Se eligen los más cercanos por fecha y DESPUÉS se reordenan por competición, conservando el orden en
+   * que aparece cada una. Si se dejaran ordenados por fecha a secas, las competiciones se entrelazarían y
+   * cada bloque sería de un partido: una cabecera por tarjeta, que es peor que no agrupar. Así cada
+   * competición queda entera y los bloques siguen saliendo por proximidad.
+   */
+  const upcoming = useMemo(() => {
+    const cercanos = [...derived.projections]
+      .filter((p) => !filters.leagueId || p.leagueId === filters.leagueId)
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .slice(0, 12);
+    const orden = new Map<string, number>();
+    for (const p of cercanos) if (!orden.has(p.leagueId)) orden.set(p.leagueId, orden.size);
+    return cercanos.sort((a, b) => orden.get(a.leagueId)! - orden.get(b.leagueId)! || a.date.localeCompare(b.date));
+  }, [derived.projections, filters.leagueId]);
+
+  // El primero es el destacado y los demás van en filas. Los picks, solo de los que se enseñan: el
+  // cálculo es por partido y pedirlos de los 2.269 pendientes para pintar 12 sería tirar el trabajo.
+  const [destacado, ...resto] = upcoming;
+  const idsVisibles = useMemo(() => upcoming.map((p) => p.fixtureId), [upcoming]);
+  const picks = useModelPicks(idsVisibles);
 
   const inForm = useMemo(
     () =>
@@ -136,7 +154,7 @@ export function DashboardPage() {
       <div>
         <PageHeader
           title="Dashboard"
-          description={`${fmtInt(kpis.matches)} partidos con resultado en ${leagues.length} competiciones. Medias por partido, clasificación, forma y próximos partidos.`}
+          description={`Los próximos partidos con la proyección del modelo. Debajo, la clasificación, la forma y las medias de ${fmtInt(kpis.matches)} partidos en ${leagues.length} competiciones.`}
           actions={
             <ButtonLink to="/proyecciones">
               Ver proyecciones <ArrowRight size={14} aria-hidden />
@@ -147,26 +165,82 @@ export function DashboardPage() {
       </div>
 
       {/*
-        * UNA cifra manda, y es la media de goles: es la que se mira siempre y la que mueve casi todos los
-        * mercados. Las otras cinco son contexto y van iguales entre sí.
+        * Las medias, en UNA línea.
         *
-        * Antes destacaban dos (partidos y goles). Dos cifras grandes compitiendo no son jerarquía: hay que
-        * leer las dos para saber cuál importa. Y «partidos» es volumen, no un hallazgo: dice cuánto hay
-        * detrás, no qué pasa en los partidos.
+        * Eran cinco tarjetas con una cifra de 26 px cada una, y en un teléfono ocupaban media pantalla
+        * antes de que apareciera un solo partido. Son contexto —dicen cómo es la competición, no qué pasa
+        * hoy—, así que van como tira: se leen de corrido y dejan el sitio a los partidos, que es a lo que
+        * se entra. Cada una conserva su explicación y su tamaño de muestra en el `title`.
         */}
-      <StatRow>
-        <Stat
-          label="Goles / partido"
-          value={fmt(kpis.avgGoals.value)}
-          hint={`${fmtInt(kpis.avgGoals.sample)} partidos con marcador`}
-          icon={<Target />}
-          hero
-        />
-        <Stat label="Corners / partido" value={fmt(kpis.avgCorners.value)} hint={`${kpis.avgCorners.sample} con dato`} tip="Media entre los partidos cuya fuente publicó corners. Los que no, no cuentan como 0." />
-        <Stat label="Amarillas / partido" value={fmt(kpis.avgCards.value)} hint={`${kpis.avgCards.sample} con dato`} tip="Media entre los partidos cuya fuente publicó tarjetas. Varias ligas sudamericanas publican 0 cuando no las registran." />
-        <Stat label="Ambos marcan" value={fmtPct(kpis.bttsPct.value)} hint={`${kpis.bttsPct.sample} con dato`} tip="Partidos en los que marcaron los dos equipos, sobre los que tienen marcador." />
-        <Stat label="Over 2.5" value={fmtPct(kpis.over25Pct.value)} hint={`${kpis.over25Pct.sample} con dato`} tip="Partidos con 3 o más goles, sobre los que tienen marcador." />
-      </StatRow>
+      <div className="tira-filtros gap-0 rounded-card border border-border bg-surface px-1 text-[13px]">
+        {[
+          { label: 'Goles', value: fmt(kpis.avgGoals.value), sample: kpis.avgGoals.sample, tip: 'Goles por partido, entre los que tienen marcador.' },
+          { label: 'Córners', value: fmt(kpis.avgCorners.value), sample: kpis.avgCorners.sample, tip: 'Media entre los partidos cuya fuente publicó córners. Los que no, no cuentan como 0.' },
+          { label: 'Amarillas', value: fmt(kpis.avgCards.value), sample: kpis.avgCards.sample, tip: 'Media entre los partidos cuya fuente publicó tarjetas. Varias ligas sudamericanas publican 0 cuando no las registran.' },
+          { label: 'Ambos marcan', value: fmtPct(kpis.bttsPct.value), sample: kpis.bttsPct.sample, tip: 'Partidos en los que marcaron los dos equipos, sobre los que tienen marcador.' },
+          { label: 'Over 2.5', value: fmtPct(kpis.over25Pct.value), sample: kpis.over25Pct.sample, tip: 'Partidos con 3 o más goles, sobre los que tienen marcador.' },
+        ].map((k) => (
+          <span
+            key={k.label}
+            title={`${k.tip} ${fmtInt(k.sample)} partidos con el dato.`}
+            className="flex items-baseline gap-1.5 border-r border-border px-2.5 py-2 last:border-r-0"
+          >
+            <span className="text-muted">{k.label}</span>
+            <strong className="font-display font-semibold tabular-nums">{k.value}</strong>
+          </span>
+        ))}
+      </div>
+
+      {/*
+        * Los partidos, PRIMERO.
+        *
+        * Antes esta sección iba la tercera, debajo de las medias y de la clasificación, y limitada a seis:
+        * había que bajar dos pantallas para ver un partido. FotMob y SofaScore abren por los partidos, y es
+        * a lo que se entra aquí también. La clasificación y la tendencia no se pierden: bajan, y siguen
+        * enteras en la ficha de cada competición.
+        *
+        * UNO grande y el resto en filas. El destacado da algo que mirar al entrar; las filas dejan
+        * comparar el resto de un vistazo, que en rejilla obligaba a leer en zigzag.
+        */}
+      {upcoming.length === 0 ? (
+        <Card>
+          <Empty icon={<CalendarClock />} title="No hay partidos pendientes cargados">
+            Añádelos en{' '}
+            <Link to="/partidos" className="text-accent-text hover:underline">
+              Partidos → Pendientes
+            </Link>{' '}
+            o pulsa «Actualizar» con una competición elegida.
+          </Empty>
+        </Card>
+      ) : (
+        <div className="space-y-5">
+          {destacado && <MatchHeroCard p={destacado} pick={picks.get(destacado.fixtureId)} />}
+
+          {resto.length > 0 && (
+            <div>
+              <SectionTitle
+                right={
+                  <Link to="/proyecciones" className="rounded text-[12px] font-medium text-accent-text hover:underline">
+                    Ver las {derived.projections.length} proyecciones
+                  </Link>
+                }
+              >
+                Y después
+              </SectionTitle>
+              {agruparSeguidas(resto, (p) => ({ id: p.leagueId, label: <LeagueLabel leagueId={p.leagueId} size="sm" /> })).map((g) => (
+                <section key={g.id} className="mb-4 last:mb-0">
+                  <CardGroupHeader>{g.label}</CardGroupHeader>
+                  <div className="overflow-hidden rounded-card border border-border bg-surface">
+                    {g.rows.map((p) => (
+                      <MatchRow key={p.fixtureId} p={p} pick={picks.get(p.fixtureId)} />
+                    ))}
+                  </div>
+                </section>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="grid gap-4 xl:grid-cols-3">
         {/* La clasificación es lo que más se consulta: ocupa dos tercios. */}
@@ -200,6 +274,25 @@ export function DashboardPage() {
             loading={status === 'importing'}
             maxHeight="26rem"
             empty="Esta competición no tiene partidos cargados."
+            /*
+             * En el teléfono la clasificación caía a tabla con scroll propio dentro de una ventana de
+             * 26 rem: una tabla dentro de otra cosa que se desplaza, que es justo lo que se quitó del
+             * resto de la aplicación. Como fila cabe entera y no hace falta desplazar nada.
+             */
+            card={(r) => (
+              <span className="flex items-center gap-3 px-3 py-2.5">
+                <span className="w-5 shrink-0 text-right font-display text-[13px] font-semibold text-faint tabular-nums">{r.position}</span>
+                <TeamLabel teamId={r.teamId} name={r.teamName} size={22} className="min-w-0 flex-1 text-[13.5px] font-medium" />
+                <span className="shrink-0 text-right text-[11px] text-faint tabular-nums">
+                  {r.played} PJ
+                  <span className={`ml-2 ${r.goalDiff > 0 ? 'text-accent-text' : r.goalDiff < 0 ? 'text-negative-text' : ''}`}>
+                    {r.goalDiff > 0 ? `+${r.goalDiff}` : r.goalDiff}
+                  </span>
+                </span>
+                <span className="w-7 shrink-0 text-right font-display text-[15px] font-bold tabular-nums">{r.points}</span>
+              </span>
+            )}
+            cardLayout="lista"
           />
         </Card>
 
@@ -221,42 +314,19 @@ export function DashboardPage() {
             loading={status === 'importing'}
             maxHeight="26rem"
             empty="Sin partidos suficientes."
+            card={(s) => (
+              <span className="flex items-center gap-3 px-3 py-2.5">
+                <CountryFlag country={s.country} />
+                <TeamLabel teamId={s.teamId} name={s.teamName} size={22} className="min-w-0 flex-1 text-[13.5px] font-medium" />
+                <span className="shrink-0 text-[11px] text-faint tabular-nums">
+                  {s.form.last5.goalsFor}–{s.form.last5.goalsAgainst}
+                </span>
+                <Badge tone={s.form.last5.points >= 10 ? 'positive' : 'neutral'}>{s.form.last5.points}</Badge>
+              </span>
+            )}
+            cardLayout="lista"
           />
         </Card>
-      </div>
-
-      {/*
-        * Tarjetas y no una tabla: un partido es un enfrentamiento, no un registro, y en la tabla había que
-        * leer ocho columnas para reconstruir lo que aquí se ve de un vistazo. La tabla completa, con sus
-        * filtros y su paginación, sigue en Proyecciones.
-        */}
-      <div>
-        <SectionTitle
-          right={
-            <Link to="/proyecciones" className="rounded text-[12px] font-medium text-accent-text hover:underline">
-              Ver las {derived.projections.length} proyecciones
-            </Link>
-          }
-        >
-          Próximos partidos
-        </SectionTitle>
-        {upcoming.length === 0 ? (
-          <Card>
-            <Empty icon={<CalendarClock />} title="No hay partidos pendientes cargados">
-              Añádelos en{' '}
-              <Link to="/partidos" className="text-accent-text hover:underline">
-                Partidos → Pendientes
-              </Link>{' '}
-              o pulsa «Actualizar partidos» con una competición elegida.
-            </Empty>
-          </Card>
-        ) : (
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {upcoming.map((p) => (
-              <MatchCard key={p.fixtureId} p={p} />
-            ))}
-          </div>
-        )}
       </div>
 
       <div className="grid gap-4 xl:grid-cols-5">
@@ -270,6 +340,16 @@ export function DashboardPage() {
             isRowHighlighted={(r) => r.leagueId === focusLeague}
             maxHeight="24rem"
             initialSort={{ id: 'pj', dir: 'desc' }}
+            // Era la última tabla de la portada que en el teléfono seguía desplazándose dentro de su caja.
+            card={(r) => (
+              <span className="flex items-center gap-3 px-3 py-2.5">
+                <LeagueLabel leagueId={r.leagueId} size="sm" className="min-w-0 flex-1 text-[13px] font-medium" />
+                <span className="shrink-0 text-right text-[11px] text-faint tabular-nums">
+                  {fmtInt(r.matches)} PJ · {fmt(r.avgGoals.value)} goles
+                </span>
+              </span>
+            )}
+            cardLayout="lista"
           />
         </Card>
 

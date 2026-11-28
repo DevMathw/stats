@@ -81,13 +81,31 @@ export function BackLink({ to, children }: { to: string; children: ReactNode }) 
   );
 }
 
-/** Cabecera de pantalla: el mismo título, descripción y acciones en todas. */
+/**
+ * Cabecera de pantalla: el mismo título, descripción y acciones en todas.
+ *
+ * En el teléfono la descripción NO se pinta como párrafo: medido a 375×812 el 28/11/2026, entre la
+ * cabecera, el título, tres líneas de prosa y los controles, el primer partido de Proyecciones caía
+ * sobre el píxel 790, o sea fuera de la pantalla. Ahí el texto va al `InfoTip` del título: sigue
+ * estando entero, a un toque, y la pantalla la ocupan los datos.
+ *
+ * Solo se pliega la PROSA. Una descripción con elementos —la ficha de equipo pone ahí el enlace a su
+ * competición— es contenido, no explicación, y esconderla tras un icono sería perderla.
+ */
 export function PageHeader({ title, description, actions }: { title: ReactNode; description?: ReactNode; actions?: ReactNode }) {
+  const prosa = typeof description === 'string';
   return (
     <div className="mb-4 flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
       <div className="min-w-0">
-        <h1 className="t-h1">{title}</h1>
-        {description && <p className="mt-1.5 max-w-3xl text-[13px] text-muted">{description}</p>}
+        <h1 className="t-h1 flex items-center gap-1.5">
+          {title}
+          {prosa && (
+            <span className="sm:hidden">
+              <InfoTip label="Qué es esta pantalla">{description}</InfoTip>
+            </span>
+          )}
+        </h1>
+        {description && <p className={`mt-1.5 max-w-3xl text-[13px] text-muted ${prosa ? 'hidden sm:block' : ''}`}>{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
@@ -101,6 +119,25 @@ export function SectionTitle({ children, right }: { children: ReactNode; right?:
       <h2 className="t-label text-muted">{children}</h2>
       {right}
     </div>
+  );
+}
+
+/**
+ * De dónde sale una cifra: la regla de color de `index.css` hecha componente.
+ *
+ *   «Observado» (verde)  pasó de verdad y tiene fuente.
+ *   «Estimado»  (violeta) lo ha calculado el modelo.
+ *
+ * Va en la cabecera de todo bloque que enseñe números, para que nadie tenga que acordarse de qué
+ * significa cada color ni confundir un marcador con una probabilidad. Es una etiqueta, no un adorno:
+ * si un bloque mezcla las dos cosas, se parte en dos bloques.
+ */
+export function Procedencia({ de, children }: { de: 'dato' | 'modelo'; /** Matiz: «de la fuente», «antes del saque». */ children?: ReactNode }) {
+  return (
+    <span className={`proc ${de === 'dato' ? 'proc-dato' : 'proc-modelo'}`}>
+      {de === 'dato' ? 'Observado' : 'Estimado'}
+      {children && <span className="font-normal normal-case opacity-80">{children}</span>}
+    </span>
   );
 }
 

@@ -7,7 +7,7 @@
  */
 import { useMemo } from 'react';
 import { FlaskConical, Play, TriangleAlert } from 'lucide-react';
-import { Badge, Button, Callout, Card, Empty, PageHeader, Stat, StatRow } from '../components/ui';
+import { Badge, Button, Callout, Card, Empty, PageHeader, Procedencia, Stat, StatRow } from '../components/ui';
 import { InfoTip } from '../components/InfoTip';
 import { DataTable, type Column } from '../components/DataTable';
 import { useStore } from '../store/useStore';
@@ -70,6 +70,44 @@ export function ModelsPage() {
         sortValue: (m) => m[campo].skill,
       },
     ];
+  };
+
+  /**
+   * La misma fila de modelo, para el teléfono.
+   *
+   * Las cuatro tablas de comparación tienen 7 columnas y dos ya se ocultaban por debajo de `md`; las
+   * cinco que quedaban seguían sin caber en 375 px y la tabla se desplazaba en horizontal, justo lo que
+   * se quitó del resto de la aplicación. Aquí las seis cifras caben en dos líneas.
+   */
+  const tarjeta = (campo: 'oneX2' | 'over25' | 'btts', filas: ModelScores[]) => {
+    const lider = mejor(filas, campo);
+    return (m: ModelScores) => {
+      const s = m[campo];
+      return (
+        <span className="block px-3 py-2.5">
+          <span className="flex items-center gap-2">
+            <span className={`min-w-0 flex-1 truncate text-[13.5px] ${m.id === 'ensemble' ? 'font-semibold' : 'font-medium'}`}>{m.name}</span>
+            {m.id === lider && <Badge tone="positive">mejor</Badge>}
+            <span className="shrink-0 text-[11px] text-faint tabular-nums">{s.n || NA} partidos</span>
+          </span>
+          <span className="mt-1.5 grid grid-cols-4 gap-x-2 text-[11px]">
+            {(
+              [
+                ['Log loss', fmt(s.logLoss, 4), ''],
+                ['Brier', fmt(s.brier, 4), ''],
+                ['Acierto', fmtPct(s.accuracy, 1), ''],
+                ['Aporte', s.skill === null ? NA : fmtPct(s.skill, 1), s.skill === null ? '' : s.skill > 0 ? 'text-positive-text' : 'text-negative-text'],
+              ] as const
+            ).map(([rotulo, valor, tono]) => (
+              <span key={rotulo} className="min-w-0">
+                <span className="t-label block text-[9.5px] text-faint">{rotulo}</span>
+                <span className={`block font-display font-semibold tabular-nums ${tono}`}>{valor}</span>
+              </span>
+            ))}
+          </span>
+        </span>
+      );
+    };
   };
 
   const pesos = useMemo(() => {
@@ -196,20 +234,53 @@ export function ModelsPage() {
               </span>
             }
             subtitle={`1X2 · ${run.common.records} partidos · medido el ${run.measuredAt.slice(0, 10)}`}
+            right={<Procedencia de="dato">medido sobre partidos jugados</Procedencia>}
           >
-            <DataTable rows={run.common.models} columns={columnas('oneX2', run.common.models)} getRowId={(m) => m.id} maxHeight="none" initialSort={{ id: 'logloss', dir: 'asc' }} />
+            <DataTable
+              rows={run.common.models}
+              columns={columnas('oneX2', run.common.models)}
+              getRowId={(m) => m.id}
+              maxHeight="none"
+              initialSort={{ id: 'logloss', dir: 'asc' }}
+              card={tarjeta('oneX2', run.common.models)}
+              cardLayout="lista"
+            />
           </Card>
 
           <Card title="Todos los partidos que respondió cada modelo" subtitle={`1X2 · ${run.samples} partidos evaluados en total`}>
-            <DataTable rows={run.scores} columns={columnas('oneX2', run.scores)} getRowId={(m) => m.id} maxHeight="none" initialSort={{ id: 'logloss', dir: 'asc' }} />
+            <DataTable
+              rows={run.scores}
+              columns={columnas('oneX2', run.scores)}
+              getRowId={(m) => m.id}
+              maxHeight="none"
+              initialSort={{ id: 'logloss', dir: 'asc' }}
+              card={tarjeta('oneX2', run.scores)}
+              cardLayout="lista"
+            />
           </Card>
 
           <div className="grid gap-4 lg:grid-cols-2">
             <Card title="Over 2.5" subtitle="Solo los partidos que respondieron todos">
-              <DataTable rows={run.common.models} columns={columnas('over25', run.common.models)} getRowId={(m) => m.id} maxHeight="none" initialSort={{ id: 'logloss', dir: 'asc' }} />
+              <DataTable
+              rows={run.common.models}
+              columns={columnas('over25', run.common.models)}
+              getRowId={(m) => m.id}
+              maxHeight="none"
+              initialSort={{ id: 'logloss', dir: 'asc' }}
+              card={tarjeta('over25', run.common.models)}
+              cardLayout="lista"
+            />
             </Card>
             <Card title="Ambos marcan" subtitle="Solo los partidos que respondieron todos">
-              <DataTable rows={run.common.models} columns={columnas('btts', run.common.models)} getRowId={(m) => m.id} maxHeight="none" initialSort={{ id: 'logloss', dir: 'asc' }} />
+              <DataTable
+              rows={run.common.models}
+              columns={columnas('btts', run.common.models)}
+              getRowId={(m) => m.id}
+              maxHeight="none"
+              initialSort={{ id: 'logloss', dir: 'asc' }}
+              card={tarjeta('btts', run.common.models)}
+              cardLayout="lista"
+            />
             </Card>
           </div>
 

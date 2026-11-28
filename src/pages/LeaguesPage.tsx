@@ -2,7 +2,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMemo, useRef } from 'react';
 import { Eye, FileUp, RefreshCw, Trophy } from 'lucide-react';
 import { fmtInt } from '../utils/format';
-import { Badge, BackLink, Button, Callout, Card, Empty, IconButton, inputClass, PageHeader, Stat, StatRow } from '../components/ui';
+import { Badge, BackLink, Button, Callout, Card, Empty, FormBadges, IconButton, inputClass, PageHeader, Procedencia, Stat, StatRow } from '../components/ui';
 import { DataTable, type Column } from '../components/DataTable';
 import { CountryFlag } from '../components/LeagueLabel';
 import { countryName } from '../domain/models/countries';
@@ -11,6 +11,7 @@ import { fmt } from '../utils/format';
 import { formatRound } from '../domain/models/ids';
 import { describeLeagueRounds } from '../domain/statistics/leagueRounds';
 import { seasonTable } from '../domain/statistics/seasonTable';
+import { formSequence } from '../domain/statistics/form';
 import { compareSeasons, seasonKey } from '../domain/models/season';
 import { shortDate } from '../utils/matchTime';
 import { competitionFormat, describeFormat } from '../domain/models/competitionFormat';
@@ -220,6 +221,49 @@ export function LeaguesPage() {
           searchable={(l) => `${l.name} ${countryName(l.country)} ${l.confederation}`}
           searchPlaceholder="Buscar competición o país…"
           maxHeight="none"
+          /*
+           * En el teléfono la tabla no cabía: a 320 px los nombres se partían a media palabra
+           * («Primera A (Liga BetPlay Dimayo…»), el contador de aplazados quedaba tapado y la columna
+           * fija de tres iconos se llevaba un tercio del ancho. Y es la pantalla de entrada del modo
+           * Datos, así que era lo primero que se veía roto.
+           */
+          card={(l) => (
+            <div className="rounded-card border border-border bg-surface p-3">
+              <div className="flex items-start gap-2">
+                <CountryFlag country={l.country} />
+                <div className="min-w-0 flex-1">
+                  <Link className="block font-medium hover:text-accent-text" to={`/ligas/${encodeURIComponent(l.id)}`}>
+                    {l.name}
+                  </Link>
+                  <div className="truncate text-[11px] text-faint">
+                    {countryName(l.country)} · {l.confederation}
+                  </div>
+                </div>
+                {(() => {
+                  const r = roundsByLeague.get(l.id);
+                  return r && r.pendingInStartedRounds > 0 ? (
+                    <Badge tone="warning" title="Partidos sin jugar de jornadas ya empezadas: aplazados o rezagados">
+                      +{r.pendingInStartedRounds}
+                    </Badge>
+                  ) : null;
+                })()}
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-muted tabular-nums">
+                {(() => {
+                  const r = roundsByLeague.get(l.id);
+                  return r && r.currentRound !== null ? (
+                    <span className="text-text">
+                      {r.currentPhase ? `${r.currentPhase} · ` : ''}
+                      {formatRound(r.currentRound)}
+                      {r.nextNewRound !== null && <span className="text-muted"> → {formatRound(r.nextNewRound)}</span>}
+                    </span>
+                  ) : null;
+                })()}
+                <span className={countByLeague.get(l.id) ? '' : 'text-negative-text'}>{fmtInt(countByLeague.get(l.id) ?? 0)} partidos</span>
+                <span>{fmtInt(teamsByLeague.get(l.id) ?? 0)} equipos</span>
+              </div>
+            </div>
+          )}
           actions={(l) => (
             <>
               <IconButton icon={<Eye size={16} />} label={`Ver ficha de ${l.name}`} to={`/ligas/${encodeURIComponent(l.id)}`} />
@@ -262,6 +306,7 @@ export function LeagueDetailPage() {
   const averagesVigentes = useStore((s) => s.derived.averagesByLeague.get(id));
   const allMatches = useStore((s) => s.matches);
   const params = useStore((s) => s.params);
+  const formWindowMode = useStore((s) => s.params.formWindowMode ?? 'fecha');
   const setFilters = useStore((s) => s.setFilters);
   const navigate = useNavigate();
   const [busqueda, setBusqueda] = useSearchParams();
@@ -377,6 +422,18 @@ export function LeagueDetailPage() {
       sortValue: (r) => r.goalDiff,
     },
     { id: 'pts', header: 'Pts', title: 'Puntos', numeric: true, cell: (r) => <span className="font-semibold">{r.points}</span>, sortValue: (r) => r.points },
+    {
+      // La racha sale de los partidos de ESTA tabla, así que vale igual en la temporada en curso y en una
+      // cerrada. Sin ordenación: una racha no se ordena, se mira.
+      id: 'forma',
+      header: 'Forma',
+      title: 'Los 5 últimos partidos, del más antiguo al más reciente',
+      hideOnMobile: true,
+      cell: (r) => {
+        const racha = formSequence(matches, id, r.teamName, 5, formWindowMode);
+        return racha.length ? <FormBadges results={racha} /> : <span className="text-faint">—</span>;
+      },
+    },
     { id: 'ppg', header: 'PPG', title: 'Puntos por partido', numeric: true, hideOnMobile: true, cell: (r) => fmt(r.ppg), sortValue: (r) => r.ppg },
   ];
 
@@ -446,16 +503,20 @@ export function LeagueDetailPage() {
         </Callout>
       )}
 
-      <Card title={`Tabla de posiciones · ${temporada}`} subtitle="Puntos → diferencia de goles → goles a favor">
-        <DataTable
-          rows={standings}
-          columns={standingCols}
-          getRowId={(r) => r.teamId}
-          initialSort={{ id: 'pos', dir: 'asc' }}
-          maxHeight="none"
-          empty={`No hay partidos cargados de la temporada ${temporada}.`}
-        />
-      </Card>
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_19rem]">
+        <Card title={`Tabla de posiciones · ${temporada}`} subtitle="Puntos → diferencia de goles → goles a favor" right={<Procedencia de="dato" />}>
+          <DataTable
+            rows={standings}
+            columns={standingCols}
+            getRowId={(r) => r.teamId}
+            initialSort={{ id: 'pos', dir: 'asc' }}
+            maxHeight="none"
+            empty={`No hay partidos cargados de la temporada ${temporada}.`}
+          />
+        </Card>
+
+        <CalidadDeLosDatos matches={matches} />
+      </div>
 
       {/* Los partidos de la temporada elegida, con enlace a la ficha de cada uno. */}
       <Card
@@ -490,5 +551,56 @@ export function LeagueDetailPage() {
       </Card>
 
     </div>
+  );
+}
+
+/**
+ * De qué se puede uno fiar en esta competición.
+ *
+ * Hasta ahora esto estaba repartido en etiquetas «N/D» por las celdas de media aplicación: había que
+ * recorrer la tabla para intuir que una liga no publica tarjetas. Reunido en un sitio, contesta de un
+ * vistazo por qué un mercado tiene pick y otro no, que es la pregunta que más se hace esta herramienta.
+ *
+ * Son recuentos, no estimaciones: se cuentan los partidos de la temporada que traen cada dato. Un dato
+ * ausente NO cuenta como cero, que es la regla de toda la aplicación.
+ */
+function CalidadDeLosDatos({ matches }: { matches: Match[] }) {
+  const total = matches.length;
+  const filas: { label: string; n: number; tip: string }[] = [
+    { label: 'Marcador', n: matches.filter((m) => m.homeGoals !== null && m.awayGoals !== null).length, tip: 'Sin marcador no hay ni tabla ni modelo de goles.' },
+    { label: 'Córners', n: matches.filter((m) => m.cornersHome !== null && m.cornersAway !== null).length, tip: 'Los mercados de córners necesitan este dato.' },
+    { label: 'Tarjetas', n: matches.filter((m) => m.yellowCardsHome !== null && m.yellowCardsAway !== null).length, tip: 'Varias ligas sudamericanas no las registran.' },
+    { label: 'Tiros', n: matches.filter((m) => m.shotsHome !== null && m.shotsAway !== null).length, tip: 'Tiros totales de cada equipo.' },
+    { label: 'A puerta', n: matches.filter((m) => m.shotsOnTargetHome !== null && m.shotsOnTargetAway !== null).length, tip: 'Tiros a puerta de cada equipo.' },
+    { label: 'Posesión', n: matches.filter((m) => m.possessionHome !== null).length, tip: 'Posesión del local; la del visitante es su complemento.' },
+    { label: 'xG', n: matches.filter((m) => m.xGHome !== null && m.xGAway !== null).length, tip: 'Goles esperados publicados por la fuente. Entran en la proyección cuando están.' },
+    { label: 'Al descanso', n: matches.filter((m) => m.homeFirstHalfGoals !== null && m.awayFirstHalfGoals !== null).length, tip: 'Hace falta para los mercados por parte.' },
+  ];
+
+  return (
+    <Card title="Calidad de los datos" subtitle={`Sobre ${fmtInt(total)} ${total === 1 ? 'partido' : 'partidos'} de la temporada`} right={<Procedencia de="dato" />}>
+      <div className="space-y-2 p-4">
+        {filas.map((f) => {
+          // Verde del todo, ámbar a medias, rojo nada: el color dice si se puede confiar en ese mercado.
+          const parte = total === 0 ? 0 : f.n / total;
+          const tono = f.n === 0 ? 'text-negative-text' : parte >= 0.98 ? 'text-accent-text' : 'text-warning-text';
+          const barra = f.n === 0 ? 'bg-negative' : parte >= 0.98 ? 'bg-accent' : 'bg-warning';
+          return (
+            <div key={f.label} title={f.tip}>
+              <div className="flex items-baseline justify-between gap-2 text-[12.5px]">
+                <span className="text-muted">{f.label}</span>
+                <span className={`font-display font-semibold tabular-nums ${tono}`}>
+                  {fmtInt(f.n)}
+                  <span className="font-normal text-faint"> / {fmtInt(total)}</span>
+                </span>
+              </div>
+              <div className="mt-1 h-1 overflow-hidden rounded-pill bg-surface-3">
+                <div className={`h-full rounded-pill ${barra}`} style={{ width: `${Math.round(parte * 100)}%` }} />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </Card>
   );
 }

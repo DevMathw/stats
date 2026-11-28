@@ -128,10 +128,15 @@ export function ProbabilityBar({
         <div className="min-w-0 flex-1 text-right">{INSUFICIENTE}</div>
       ) : (
         <>
+          {/*
+            Violeta, no verde: esto es la probabilidad que ESTIMA el modelo para un mercado, no algo que
+            haya pasado. Iba en `accent`/`series-1`, que con la paleta nueva son el verde de los datos
+            observados y la leían como un hecho.
+          */}
           <div className="h-2 min-w-0 flex-1 overflow-hidden rounded-pill bg-surface-3">
             <div
-              className={`h-full rounded-pill ${emphasis ? 'bg-accent' : ''}`}
-              style={{ width: `${Math.max(0, Math.min(100, value * 100))}%`, background: emphasis ? undefined : 'var(--series-1)' }}
+              className="h-full rounded-pill"
+              style={{ width: `${Math.max(0, Math.min(100, value * 100))}%`, background: emphasis ? 'var(--ai)' : 'var(--ai-border)' }}
             />
           </div>
           <div className="w-16 shrink-0 text-right text-[13px] font-semibold tabular-nums">{pct(value)}</div>

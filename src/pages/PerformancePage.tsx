@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Activity, Calculator, TrendingDown, TrendingUp } from 'lucide-react';
-import { ButtonLink, Card, Empty, PageHeader, SegmentedControl, Skeleton, Stat, StatRow } from '../components/ui';
+import { ButtonLink, Card, Empty, PageHeader, Procedencia, SegmentedControl, Skeleton, Stat, StatRow } from '../components/ui';
 import { Amount, MetricValue, RiskBadge, StatusBadge, money, pct, signedMoney } from '../components/Betting/BetUi';
 import { formatCoins, type MoneySettings } from '../domain/betting/coins';
 import { RISK_LABEL } from '../domain/betting/labels';
@@ -38,6 +38,9 @@ export function PerformancePage() {
         </>
       }
       actions={
+        <span className="flex items-center gap-2">
+          {/* Toda la pantalla son apuestas ya liquidadas: ni una cifra de aquí la estima el modelo. */}
+          <Procedencia de="dato">picks ya liquidados</Procedencia>
         <SegmentedControl
           size="sm"
           label="Alcance"
@@ -47,7 +50,8 @@ export function PerformancePage() {
             { value: 'ciclo', label: `Ciclo ${profile.cycle}` },
             { value: 'todo', label: 'Todos los ciclos' },
           ]}
-        />
+          />
+        </span>
       }
     />
   );

@@ -73,6 +73,30 @@ export function matchesInWindow(
   return suyos.filter((m) => m.round > lower && m.round <= lastRound);
 }
 
+/**
+ * La racha del equipo, del más antiguo al más reciente: `['L','W','W','D','W']`.
+ *
+ * Usa la MISMA ventana que `calculateRecentForm`, y por eso vive aquí: estaba escrita a mano dentro de la
+ * ficha de equipo, y al llevarla también a la clasificación habrían sido dos copias de la misma fórmula
+ * que se separan en cuanto cambie el método de ventana (DIFF-12).
+ *
+ * Un partido sin resultado no puede llegar hasta aquí: `matchesInWindow` ya filtra por `hasResult`.
+ */
+export function formSequence(
+  matches: Match[],
+  leagueId: string,
+  teamName: string,
+  window: 5 | 10,
+  mode: FormWindowMode = 'excel',
+  lastRound = lastPlayedRound(matches, leagueId, teamName),
+): ('W' | 'D' | 'L')[] {
+  return matchesInWindow(matches, leagueId, teamName, window, mode, lastRound).map((m) => {
+    const r = resultFT(m);
+    if (r === null || r === 'X') return 'D';
+    return (r === '1') === (m.homeTeamName === teamName) ? 'W' : 'L';
+  });
+}
+
 export function calculateRecentForm(
   matches: Match[],
   leagueId: string,

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ChevronDown, CircleCheck, FlaskConical, Layers, Plus, Trash2, TriangleAlert } from 'lucide-react';
 import type { Selection } from '../types/betting';
-import { Badge, Button, ButtonLink, Callout, Card, Empty, Field, IconButton, PageHeader, Skeleton, inputClass } from '../components/ui';
+import { Badge, Button, ButtonLink, Callout, Card, Empty, Field, IconButton, PageHeader, Procedencia, Skeleton, inputClass } from '../components/ui';
 import { InfoTip } from '../components/InfoTip';
 import { KickoffTime } from '../components/Kickoff';
 import { toast } from '../components/Toast';
@@ -219,9 +219,9 @@ export function TicketsPage() {
                       <th scope="col" className="num">#</th>
                       <th scope="col">Selección</th>
                       <th scope="col" className="num">Cuota</th>
-                      <th scope="col" className="num">Prob. estimada</th>
+                      <th scope="col" className="num hidden md:table-cell">Prob. estimada</th>
                       <th scope="col" className="hidden md:table-cell">Datos</th>
-                      <th scope="col">Riesgo</th>
+                      <th scope="col" className="hidden md:table-cell">Riesgo</th>
                       <th scope="col" className="actions">
                         <span className="sr-only">Acciones</span>
                       </th>
@@ -241,6 +241,18 @@ export function TicketsPage() {
                                 <span className="block text-[11px] text-muted">
                                   {d.fixture.homeTeamName} – {d.fixture.awayTeamName} · <KickoffTime match={d.fixture} variant="linea" />
                                 </span>
+                                {/*
+                                  En móvil no caben seis columnas con un campo de cuota dentro: probabilidad,
+                                  calidad y riesgo bajan aquí en vez de empujar la tabla a desplazarse en
+                                  horizontal, que es el patrón que se quitó del resto de la aplicación.
+                                */}
+                                <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] whitespace-normal md:hidden">
+                                  <span className="text-ai-text tabular-nums">
+                                    {le?.estimate.probability != null ? pct(le.estimate.probability) : 'Datos insuficientes'}
+                                  </span>
+                                  {le && <QualityBadge quality={le.estimate.dataQuality} />}
+                                  {le?.risk && <RiskBadge risk={le.risk} compact />}
+                                </span>
                               </span>
                             ) : (
                               <span className="text-negative-text">El partido ya no está pendiente</span>
@@ -259,11 +271,11 @@ export function TicketsPage() {
                               }}
                             />
                           </td>
-                          <td className="num">
+                          <td className="num hidden md:table-cell">
                             {le?.estimate.probability != null ? pct(le.estimate.probability) : <span className="text-[12px] text-faint">{le ? 'Datos insuficientes' : '—'}</span>}
                           </td>
                           <td className="hidden md:table-cell">{le && <QualityBadge quality={le.estimate.dataQuality} />}</td>
-                          <td>{le?.risk ? <RiskBadge risk={le.risk} compact /> : '—'}</td>
+                          <td className="hidden md:table-cell">{le?.risk ? <RiskBadge risk={le.risk} compact /> : '—'}</td>
                           <td className="actions">
                             <IconButton icon={<Trash2 size={16} />} label={`Quitar ${nombre} del ticket`} tone="danger" onClick={() => removeDraftLeg(i)} />
                           </td>
@@ -289,7 +301,15 @@ export function TicketsPage() {
               )}
 
               {j && ev.combinedOdds !== null && (
-                <Card title="Análisis del ticket" right={ev.risk && <RiskBadge risk={ev.risk} />}>
+                <Card
+                  title="Análisis del ticket"
+                  right={
+                    <span className="flex items-center gap-2">
+                      <Procedencia de="modelo" />
+                      {ev.risk && <RiskBadge risk={ev.risk} />}
+                    </span>
+                  }
+                >
                   <div className="grid grid-cols-2 gap-4 p-4 sm:grid-cols-4">
                     <Figure label="Cuota combinada" value={ev.combinedOdds.toFixed(2)} hint={offered !== null && ev.productOdds ? `producto ${ev.productOdds.toFixed(2)}` : 'producto de cuotas'} />
                     <Figure label="Prob. combinada" tip={TIPS.probCombinada} value={combinada} hint={j.method === 'cotas' ? 'no estimable: rango' : undefined} />
@@ -313,7 +333,9 @@ export function TicketsPage() {
                       }
                     />
                     <Figure label="Retorno potencial" value={stakeValido ? <Amount sc={simulateOutcome(ev.bankroll, stake, ev.combinedOdds, cur.coinValue).grossReturn} s={cur} stacked /> : '—'} />
-                    <Figure label="Ganancia potencial" value={stakeValido ? <Amount sc={simulateOutcome(ev.bankroll, stake, ev.combinedOdds, cur.coinValue).netWin} s={cur} signed stacked /> : '—'} tone="positive" />
+                    {/* Sin `tone="positive"`: es lo que se ganaría SI acierta, no un beneficio cobrado. El verde lo reserva
+                        la aplicación para lo que ya ha pasado. */}
+                    <Figure label="Ganancia potencial" value={stakeValido ? <Amount sc={simulateOutcome(ev.bankroll, stake, ev.combinedOdds, cur.coinValue).netWin} s={cur} signed stacked /> : '—'} />
                   </div>
                   <div className="space-y-2 border-t border-border px-4 py-3 text-[12px]">
                     <p>

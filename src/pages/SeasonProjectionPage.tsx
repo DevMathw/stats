@@ -2,13 +2,24 @@ import { useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { CalendarRange } from 'lucide-react';
 import { FilterBar } from '../components/Filters/FilterBar';
-import { Badge, Callout, Card, PageHeader, Stat, StatRow } from '../components/ui';
+import { Badge, Callout, Card, PageHeader, Procedencia, Stat, StatRow } from '../components/ui';
 import { DataTable, type Column } from '../components/DataTable';
 import { LeagueLabel } from '../components/LeagueLabel';
 import type { SeasonProjection } from '../types';
 import { fmt, fmtInt, fmtSigned } from '../utils/format';
 import { useStore } from '../store/useStore';
 import { TeamLabel } from '../components/TeamLabel';
+
+/**
+ * Una cifra PROYECTADA de esta tabla.
+ *
+ * En la misma fila conviven los puntos que un equipo tiene de verdad y los que el modelo calcula que
+ * tendrá. Antes se escribían las doce igual y había que leer la cabecera de cada columna para saber
+ * cuáles eran cuáles; en violeta se distinguen de un vistazo, que es la regla de color de la aplicación.
+ */
+function Proy({ children, fuerte = false }: { children: React.ReactNode; fuerte?: boolean }) {
+  return <span className={`text-ai-text ${fuerte ? 'font-semibold' : ''}`}>{children}</span>;
+}
 
 export function SeasonProjectionPage() {
   const rows = useStore((s) => s.derived.seasonProjections);
@@ -63,13 +74,13 @@ export function SeasonProjectionPage() {
     { id: 'pts', header: 'Pts', title: 'Puntos actuales', numeric: true, cell: (r) => r.currentPoints, sortValue: (r) => r.currentPoints },
     { id: 'pj', header: 'PJ', title: 'Partidos jugados', numeric: true, hideOnMobile: true, cell: (r) => r.currentPlayed, sortValue: (r) => r.currentPlayed },
     { id: 'rest', header: 'Rest.', title: 'Partidos pendientes cargados', numeric: true, hideOnMobile: true, cell: (r) => r.remainingMatches, sortValue: (r) => r.remainingMatches },
-    { id: 'ptsRest', header: 'Pts rest.', title: 'Puntos esperados en los partidos pendientes cargados', numeric: true, hideOnMobile: true, cell: (r) => fmt(r.projectedRemainingPoints, 1), sortValue: (r) => r.projectedRemainingPoints },
-    { id: 'ptsProy', header: 'Pts proy.', title: 'Puntos actuales + esperados', numeric: true, cell: (r) => <span className="font-semibold">{fmt(r.projectedPoints, 1)}</span>, sortValue: (r) => r.projectedPoints },
-    { id: 'gf', header: 'GF proy.', title: 'Goles a favor proyectados', numeric: true, hideOnMobile: true, cell: (r) => fmt(r.projectedGoalsFor, 1), sortValue: (r) => r.projectedGoalsFor },
-    { id: 'gc', header: 'GC proy.', title: 'Goles en contra proyectados', numeric: true, hideOnMobile: true, cell: (r) => fmt(r.projectedGoalsAgainst, 1), sortValue: (r) => r.projectedGoalsAgainst },
-    { id: 'corners', header: 'Corners proy.', numeric: true, hideOnMobile: true, cell: (r) => fmt(r.projectedCorners, 1), sortValue: (r) => r.projectedCorners },
-    { id: 'tarjetas', header: 'Tarj. proy.', title: 'Tarjetas amarillas proyectadas', numeric: true, hideOnMobile: true, cell: (r) => fmt(r.projectedCards, 1), sortValue: (r) => r.projectedCards },
-    { id: 'posProy', header: 'Pos proy.', title: 'Posición proyectada', numeric: true, cell: (r) => <span className="font-semibold">{r.projectedPosition}</span>, sortValue: (r) => r.projectedPosition },
+    { id: 'ptsRest', header: 'Pts rest.', title: 'Puntos esperados en los partidos pendientes cargados', numeric: true, hideOnMobile: true, cell: (r) => <Proy>{fmt(r.projectedRemainingPoints, 1)}</Proy>, sortValue: (r) => r.projectedRemainingPoints },
+    { id: 'ptsProy', header: 'Pts proy.', title: 'Puntos actuales + esperados', numeric: true, cell: (r) => <Proy fuerte>{fmt(r.projectedPoints, 1)}</Proy>, sortValue: (r) => r.projectedPoints },
+    { id: 'gf', header: 'GF proy.', title: 'Goles a favor proyectados', numeric: true, hideOnMobile: true, cell: (r) => <Proy>{fmt(r.projectedGoalsFor, 1)}</Proy>, sortValue: (r) => r.projectedGoalsFor },
+    { id: 'gc', header: 'GC proy.', title: 'Goles en contra proyectados', numeric: true, hideOnMobile: true, cell: (r) => <Proy>{fmt(r.projectedGoalsAgainst, 1)}</Proy>, sortValue: (r) => r.projectedGoalsAgainst },
+    { id: 'corners', header: 'Corners proy.', numeric: true, hideOnMobile: true, cell: (r) => <Proy>{fmt(r.projectedCorners, 1)}</Proy>, sortValue: (r) => r.projectedCorners },
+    { id: 'tarjetas', header: 'Tarj. proy.', title: 'Tarjetas amarillas proyectadas', numeric: true, hideOnMobile: true, cell: (r) => <Proy>{fmt(r.projectedCards, 1)}</Proy>, sortValue: (r) => r.projectedCards },
+    { id: 'posProy', header: 'Pos proy.', title: 'Posición proyectada', numeric: true, cell: (r) => <Proy fuerte>{r.projectedPosition}</Proy>, sortValue: (r) => r.projectedPosition },
     {
       id: 'delta',
       header: 'Δ',
@@ -86,7 +97,11 @@ export function SeasonProjectionPage() {
 
   return (
     <div>
-      <PageHeader title="Fin de temporada" description="Puntos restantes = Σ (P(victoria) · 3 + P(empate) · 1) de cada partido pendiente cargado. Es una proyección del modelo, no un resultado." />
+      <PageHeader
+        title="Fin de temporada"
+        description="Puntos restantes = Σ (P(victoria) · 3 + P(empate) · 1) de cada partido pendiente cargado. Es una proyección del modelo, no un resultado."
+        actions={<Procedencia de="modelo">las columnas «proy.»</Procedencia>}
+      />
       {/* Misma banda de resumen que el resto de pantallas. */}
       <div className="mb-3">
         <StatRow>

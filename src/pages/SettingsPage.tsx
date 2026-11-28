@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../services/apiBase';
-import { AlertTriangle, BadgeCheck, CheckCircle2, Download, Plus, RefreshCw, Trash2, Upload, X } from 'lucide-react';
-import { Button, Callout, Card, IconButton, inputClass, PageHeader, ScrollTable, Stat, StatRow, Tabs } from '../components/ui';
+import { AlertTriangle, BadgeCheck, CheckCircle2, Download, Monitor, Moon, Plus, RefreshCw, Sun, Trash2, Upload, X } from 'lucide-react';
+import { Button, Callout, Card, IconButton, inputClass, PageHeader, ScrollTable, SegmentedControl, Stat, StatRow, Tabs } from '../components/ui';
+import { useTheme, type ThemeChoice } from '../store/useTheme';
 import { HistoricalDatasets } from '../components/HistoricalDatasets';
 import { descargarArchivo } from '../utils/download';
 import { DataTable } from '../components/DataTable';
@@ -20,6 +21,30 @@ import { espnLeagueId } from '../domain/models/espnLeagues';
 import { EXTRA_COMPETITIONS } from '../services/providers/officialSources';
 
 const CAMPO_NUMERO = `${inputClass} w-28 text-right tabular-nums`;
+
+/*
+ * El tema vive aquí y no en la barra de contexto: ocupaba sitio de primera fila en la cabecera del
+ * teléfono —donde el espacio es justo lo que falta— para un ajuste que se toca una vez. Ese hueco lo
+ * usa ahora el selector de competición, que sí se usa a diario.
+ */
+const THEME_OPTIONS: { value: ThemeChoice; label: React.ReactNode; title: string }[] = [
+  { value: 'light', label: <Sun size={14} />, title: 'Tema claro' },
+  { value: 'system', label: <Monitor size={14} />, title: 'Tema del sistema' },
+  { value: 'dark', label: <Moon size={14} />, title: 'Tema oscuro' },
+];
+
+function TemaDeLaInterfaz() {
+  const [theme, setTheme] = useTheme();
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-border bg-surface-2 px-3 py-2">
+      <div className="min-w-0">
+        <div className="t-h3">Tema de la interfaz</div>
+        <p className="t-meta text-muted">«Sistema» sigue al ajuste del dispositivo.</p>
+      </div>
+      <SegmentedControl options={THEME_OPTIONS} value={theme} onChange={setTheme} size="sm" label="Tema" />
+    </div>
+  );
+}
 
 const RUTA_CLAVE = api('/api/football-data/key');
 
@@ -142,6 +167,7 @@ export function SettingsPage() {
 
         {tab === 'estado' && (
           <div className="space-y-4 p-4">
+            <TemaDeLaInterfaz />
             <StatRow>
               <Stat label="Última actualización" value={<span className="text-[15px]">{lastUpdate ? new Date(lastUpdate).toLocaleString('es-ES') : '—'}</span>} />
               <Stat label="Partidos cargados" value={fmtInt(matches.length)} />

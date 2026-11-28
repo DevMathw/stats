@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { Download, PiggyBank, Plus, RotateCcw, ShieldCheck, TriangleAlert, Upload, UserRound } from 'lucide-react';
 import type { KellyMode, MovementType, RiskSettings } from '../types/betting';
-import { Button, Callout, Card, Field, inputClass, PageHeader, SegmentedControl, Skeleton, Stat, StatRow } from '../components/ui';
+import { Button, Callout, Card, Field, inputClass, PageHeader, Procedencia, SegmentedControl, Skeleton, Stat, StatRow } from '../components/ui';
 import { DataTable, type Column } from '../components/DataTable';
 import { InfoTip } from '../components/InfoTip';
 import { toast } from '../components/Toast';
@@ -267,19 +267,51 @@ export function BankrollPage() {
         title="Movimientos"
         subtitle="Cada stake, retorno, pérdida, reembolso y depósito, con el saldo disponible tras cada uno"
         right={
-          <SegmentedControl
-            size="sm"
-            label="Ciclos"
-            value={todosCiclos ? 'todos' : 'actual'}
-            onChange={(v) => setTodosCiclos(v === 'todos')}
-            options={[
-              { value: 'actual', label: `Ciclo ${profile.cycle}` },
-              { value: 'todos', label: 'Todos' },
-            ]}
-          />
+          <span className="flex items-center gap-2">
+            <Procedencia de="dato" />
+            <SegmentedControl
+              size="sm"
+              label="Ciclos"
+              value={todosCiclos ? 'todos' : 'actual'}
+              onChange={(v) => setTodosCiclos(v === 'todos')}
+              options={[
+                { value: 'actual', label: `Ciclo ${profile.cycle}` },
+                { value: 'todos', label: 'Todos' },
+              ]}
+            />
+          </span>
         }
       >
-        <DataTable rows={movimientos} columns={columnas} getRowId={(m) => m.id} pageSize={15} initialSort={{ id: 'at', dir: 'desc' }} empty="Sin movimientos." />
+        <DataTable
+          rows={movimientos}
+          columns={columnas}
+          getRowId={(m) => m.id}
+          pageSize={15}
+          initialSort={{ id: 'at', dir: 'desc' }}
+          empty="Sin movimientos."
+          /*
+           * En el teléfono, seis columnas de las que dos ya se ocultaban: quedaban fecha, tipo, importe
+           * y saldo apretados contra el borde, y el detalle —que es lo que dice a qué apuesta pertenece
+           * el movimiento— no se veía nunca. En la tarjeta cabe entero.
+           */
+          card={(m) => (
+            <div className="rounded-card border border-border bg-surface p-3">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="font-medium">{TIPO[m.type]}</span>
+                <span className={`font-display font-semibold tabular-nums ${m.amount > 0 ? 'text-positive-text' : m.amount < 0 ? 'text-negative-text' : 'text-muted'}`}>
+                  {signedMoney(m.amount, cur)}
+                </span>
+              </div>
+              <div className="mt-0.5 flex items-baseline justify-between gap-2 text-[12px] text-muted tabular-nums">
+                <span>
+                  {m.at.slice(0, 16).replace('T', ' ')} · ciclo {m.cycle}
+                </span>
+                <span title="Disponible tras el movimiento">{money(m.balanceAfter, cur)}</span>
+              </div>
+              {m.note && <p className="mt-1.5 border-t border-border pt-1.5 text-[12px] text-muted">{m.note}</p>}
+            </div>
+          )}
+        />
       </Card>
     </div>
   );

@@ -15,7 +15,7 @@ import { RoundLabel } from '../components/RoundLabel';
 import { awayPossession, resultFT, scoreline } from '../domain/calculations/matchDerived';
 import type { FormWindow, Match, SplitStats, StatAggregate, TeamStats } from '../types';
 import { useStore } from '../store/useStore';
-import { matchesInWindow } from '../domain/statistics/form';
+import { formSequence } from '../domain/statistics/form';
 import { TeamLabel } from '../components/TeamLabel';
 
 export function TeamsPage() {
@@ -227,19 +227,12 @@ export function TeamDetailPage() {
     [allMatches, id],
   );
 
-  const last5Badges = useMemo(() => {
-    if (!stats) return [];
-    // La ventana la decide el dominio, no esta pantalla: si aquí se repite la fórmula, las insignias y la
-    // tabla de forma acaban contando partidos distintos en cuanto cambia el método (DIFF-12).
-    return matchesInWindow(teamMatches, stats.leagueId, stats.teamName, 5, formWindowMode)
-      .map((m) => {
-        const r = resultFT(m);
-        if (r === null) return 'D' as const;
-        if (r === 'X') return 'D' as const;
-        const isHome = m.homeTeamId === id;
-        return (r === '1') === isHome ? ('W' as const) : ('L' as const);
-      });
-  }, [teamMatches, stats, id, formWindowMode]);
+  // La racha la calcula el dominio, con la misma ventana que la tabla de forma (DIFF-12). Estaba escrita
+  // a mano aquí; al necesitarla también la clasificación se movió a `formSequence`.
+  const last5Badges = useMemo(
+    () => (stats ? formSequence(teamMatches, stats.leagueId, stats.teamName, 5, formWindowMode) : []),
+    [teamMatches, stats, formWindowMode],
+  );
 
   // Los hooks van antes de cualquier return: si no, el orden cambia entre renders.
   const { chart, rejilla, ejeX, ejeY, tooltip } = useChartStyle();

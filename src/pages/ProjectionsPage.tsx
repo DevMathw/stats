@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BarChart3, Calculator, CalendarClock, LayoutGrid, Sparkles, Table2 } from 'lucide-react';
 import { FilterBar } from '../components/Filters/FilterBar';
-import { Badge, Button, ButtonLink, Card, IconButton, Modal, PageHeader, ProbBadge, SegmentedControl, Stat, StatRow } from '../components/ui';
+import { Badge, Button, ButtonLink, Card, IconButton, Modal, PageHeader, ProbBadge, Procedencia, SegmentedControl, Stat, StatRow } from '../components/ui';
 import { DataTable, type Column } from '../components/DataTable';
 import { LeagueLabel } from '../components/LeagueLabel';
 import { ModelPickCard, ModelPickCell } from '../components/Betting/ModelPick';
@@ -18,7 +18,7 @@ import { useStore } from '../store/useStore';
 import { MatchTeams, TeamLabel } from '../components/TeamLabel';
 import { ModelComposition } from '../components/Match/ModelComposition';
 import { AiInsight } from '../components/Match/AiInsight';
-import { MatchCard } from '../components/Match/MatchCard';
+import { MatchRow } from '../components/Match/MatchRow';
 import { PESO_LIBRO } from '../domain/projections/matchProjection';
 
 /** Cómo se enseña cada resultado. MODEL_MAPPING.md DIFF-03. */
@@ -421,6 +421,7 @@ export function ProjectionsPage() {
         description="Una fila por partido pendiente con las probabilidades del modelo y su pick. Son estimaciones, no pronósticos seguros: pulsa una fila para ver de dónde salen."
         actions={
           <>
+            <Procedencia de="modelo">goles esperados y picks</Procedencia>
             <EstadoDeLosModelos />
             <SegmentedControl
               size="sm"
@@ -494,8 +495,20 @@ export function ProjectionsPage() {
           searchPlaceholder="Buscar partido…"
           pageSize={10}
           initialSort={{ id: 'fecha', dir: 'asc' }}
-          // En un teléfono la tabla no cabe: las 20 columnas se cambian por la misma tarjeta del dashboard.
-          card={(p) => <MatchCard p={p} pick={picks.get(p.fixtureId)} />}
+          /*
+           * En un teléfono la tabla no cabe: las 20 columnas se cambian por la fila de partido. Va en
+           * `lista` y no en rejilla porque esta pantalla existe para COMPARAR partidos, y en filas la
+           * misma cifra cae siempre en la misma columna.
+           */
+          card={(p) => <MatchRow p={p} pick={picks.get(p.fixtureId)} />}
+          cardLayout="lista"
+          /*
+           * Agrupado por DÍA, no por competición: esta lista viene ordenada por fecha, así que las
+           * competiciones se entrelazan y agrupar por competición daría grupos de uno —una cabecera por
+           * tarjeta, que es peor que no agrupar. Por día salen bloques de verdad, y la competición de
+           * cada partido ya la lleva la propia tarjeta en su cabecera.
+           */
+          cardGroup={(p) => ({ id: p.date, label: shortDate(p.date) })}
           vista={vista}
           // Las 20 columnas ocupan 2395 px: ni a 1920 caben. El selector de bloques deja elegir; por
           // defecto se siguen viendo todas, porque esconder datos sin que nadie lo pida no es ayudar.

@@ -2,6 +2,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, ChevronLeft, ChevronRight, Download, Search, SearchX, X } from 'lucide-react';
 import { Button, Empty, IconButton, TableSkeleton, inputClass } from './ui';
+import { CardGroupHeader, agruparSeguidas } from './CardGroup';
 import { Tooltip } from './Tooltip';
 import { descargarTexto } from '../utils/download';
 
@@ -120,6 +121,8 @@ export function DataTable<T>({
   actions,
   renderDetail,
   card,
+  cardGroup,
+  cardLayout = 'rejilla',
   vista = 'auto',
   tableId,
   exportTxt,
@@ -159,6 +162,22 @@ export function DataTable<T>({
    */
   card?: (row: T) => ReactNode;
   /**
+   * Agrupa las tarjetas bajo una cabecera pegajosa: la clave y el rótulo de cada fila.
+   *
+   * Solo afecta a la vista de tarjetas. Se agrupa lo SEGUIDO, no todo lo que comparte clave, así que el
+   * orden que haya elegido el usuario se respeta siempre (ver `agruparSeguidas`).
+   */
+  cardGroup?: (row: T) => { id: string; label: ReactNode };
+  /**
+   * Cómo se colocan las tarjetas.
+   *
+   * `rejilla` reparte en 2-3 columnas: vale para fichas que se miran de una en una (un equipo, una
+   * competición). `lista` las pone a lo ancho, una debajo de otra, que es lo que pide una FILA de
+   * partido: así la misma cifra cae siempre en la misma columna y se compara bajando la vista, sin el
+   * zigzag de la rejilla.
+   */
+  cardLayout?: 'rejilla' | 'lista';
+  /**
    * Como se dibujan las filas, cuando hay `card`.
    *
    * `auto` es lo de siempre: tabla, y tarjetas solo si la pantalla es estrecha. Las pantallas que tratan
@@ -187,6 +206,8 @@ export function DataTable<T>({
   const [sort, setSort] = useState<{ id: string; dir: Dir } | null>(initialSort ?? null);
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(0);
+  // Cuántos bloques de `pageSize` se han pedido ya en móvil, donde en vez de paginar se acumula.
+  const [cargadas, setCargadas] = useState(0);
   const [abiertas, setAbiertas] = useState<Set<string>>(() => new Set());
   // Un filtro de fuera de la tabla (competición, fecha, jornada) cambia las filas: quedarse en la
   // página 7 de un listado que ahora tiene 2 es una pantalla vacía sin explicación. Se ajusta durante
@@ -196,6 +217,7 @@ export function DataTable<T>({
   if (filasAnteriores !== rows) {
     setFilasAnteriores(rows);
     setPage(0);
+    setCargadas(0);
   }
   const scroll = useRef<HTMLDivElement>(null);
   // El hook va siempre, no dentro de la condicion: no se pueden llamar hooks condicionalmente.
@@ -262,12 +284,24 @@ export function DataTable<T>({
 
   const pages = pageSize > 0 ? Math.ceil(sorted.length / pageSize) : 1;
   const safePage = Math.min(page, Math.max(0, pages - 1));
-  const visible = pageSize > 0 ? sorted.slice(safePage * pageSize, safePage * pageSize + pageSize) : sorted;
 
-  // Al cambiar de página, la tabla vuelve arriba: si no, se ve el final de la página nueva.
+  /*
+   * En móvil no se pagina: se acumula.
+   *
+   * Con 2.269 proyecciones y páginas de 10, la paginación eran 227 páginas y una fila de botones
+   * diminutos en el pie. Ninguna aplicación deportiva navega así en el teléfono, y además obligaba a
+   * subir hasta el pie después de cada bloque. En escritorio la paginación se queda: allí el pie está a
+   * la vista y saltar a una página concreta sí sirve.
+   */
+  const acumula = movil && pageSize > 0;
+  const hasta = (cargadas + 1) * pageSize;
+  const visible = !(pageSize > 0) ? sorted : acumula ? sorted.slice(0, hasta) : sorted.slice(safePage * pageSize, safePage * pageSize + pageSize);
+
+  // Al cambiar de página, la tabla vuelve arriba: si no, se ve el final de la página nueva. Acumulando no:
+  // ahí lo nuevo va DEBAJO de lo que estás leyendo, y subir solo te quitaría el sitio.
   useEffect(() => {
-    scroll.current?.scrollTo({ top: 0 });
-  }, [safePage]);
+    if (!acumula) scroll.current?.scrollTo({ top: 0 });
+  }, [safePage, acumula]);
 
   const toggleSort = (col: Column<T>) => {
     if (!col.sortValue) return;
@@ -394,17 +428,63 @@ export function DataTable<T>({
           <Empty>{empty ?? 'Sin resultados con estos filtros.'}</Empty>
         )
       ) : enTarjetas ? (
-        // Misma caja que la tabla: hereda el `maxHeight` y el volver arriba al cambiar de página.
-        <div ref={scroll} className="overflow-auto overscroll-x-contain" style={{ maxHeight }}>
-          <ul className="grid gap-2 p-3 sm:grid-cols-2 xl:grid-cols-3">
-            {visible.map((row) => (
-              <li key={getRowId(row)} className="flex min-w-0 flex-col gap-1">
-                {card!(row)}
-                {/* Fuera de la tarjeta: muchas son un enlace entero y un botón dentro de otro no es válido. */}
-                {actions && <div className="flex items-center justify-end gap-0.5">{actions(row)}</div>}
-              </li>
-            ))}
-          </ul>
+        /*
+         * En el teléfono las tarjetas NO van en su propia caja con scroll.
+         *
+         * Heredaban el `maxHeight` de la tabla, así que los partidos quedaban dentro de una ventana de
+         * unos 400 px que se desplazaba por su cuenta con la paginación clavada debajo: la trampa de
+         * scroll de toda la vida, donde el dedo arrastra la lista interior cuando quiere mover la
+         * página. En escritorio la caja se queda —ahí la rejilla de tres columnas sí quiere su alto
+         * acotado dentro de la tarjeta que la contiene.
+         */
+        <div
+          ref={movil ? undefined : scroll}
+          className={movil ? '' : 'overflow-auto overscroll-x-contain'}
+          // Aquí lo que se desplaza es esta caja, no la página: las cabeceras de grupo se pegan a su
+          // borde, no por debajo de la barra de la aplicación.
+          style={movil ? undefined : { maxHeight, '--cabecera': '0px' } as React.CSSProperties}
+        >
+          {(cardGroup ? agruparSeguidas(visible, cardGroup) : [{ id: '', label: null, rows: visible }]).map((g, i) => (
+            <section key={`${g.id}-${i}`} className="px-3 pt-3 last:pb-3">
+              {cardGroup && <CardGroupHeader>{g.label}</CardGroupHeader>}
+              <ul className={cardLayout === 'lista' ? 'overflow-hidden rounded-card border border-border bg-surface' : 'grid gap-2 sm:grid-cols-2 xl:grid-cols-3'}>
+                {g.rows.map((row) => (
+                  <li
+                    key={getRowId(row)}
+                    /*
+                      En lista, el separador lo pinta la LI y se le quita a la fila: así la fila y su pie
+                      de acciones quedan dentro del mismo bloque y se ve de quién son los botones. Con el
+                      borde en los dos, el pie parecía flotar entre dos partidos.
+                    */
+                    className={
+                      cardLayout === 'lista'
+                        ? 'min-w-0 border-b border-border last:border-b-0 [&>*:first-child]:border-b-0'
+                        : 'flex min-w-0 flex-col gap-1'
+                    }
+                  >
+                    {card!(row)}
+                    {/*
+                      Fuera de la tarjeta: muchas son un enlace entero y un botón dentro de otro no es
+                      válido. En lista van pegadas al borde derecho de la fila, no debajo.
+                    */}
+                    {/*
+                      En lista van como PIE de su fila, con fondo propio: sin él quedaban flotando entre
+                      dos filas y no se sabía a cuál de las dos pertenecían.
+                    */}
+                    {actions && (
+                      <div
+                        className={`flex items-center justify-end gap-0.5 ${
+                          cardLayout === 'lista' ? 'bg-surface-2 px-3 py-1' : ''
+                        }`}
+                      >
+                        {actions(row)}
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
         </div>
       ) : (
         <div ref={scroll} className="overflow-auto overscroll-x-contain" style={{ maxHeight }}>
@@ -531,7 +611,20 @@ export function DataTable<T>({
         </div>
       )}
 
-      {pages > 1 && (
+      {acumula && sorted.length > pageSize && (
+        <div className="flex flex-col items-center gap-2 border-t border-border px-3 py-3">
+          <span className="text-[12px] text-muted tabular-nums" aria-live="polite">
+            {Math.min(hasta, sorted.length)} de {sorted.length}
+          </span>
+          {hasta < sorted.length && (
+            <Button size="sm" onClick={() => setCargadas((n) => n + 1)}>
+              Cargar {Math.min(pageSize, sorted.length - hasta)} más
+            </Button>
+          )}
+        </div>
+      )}
+
+      {pages > 1 && !acumula && (
         <nav
           aria-label="Paginación"
           className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-3 py-2 text-[12px] text-muted"

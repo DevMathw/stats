@@ -5,7 +5,7 @@ import { FilterBar } from '../components/Filters/FilterBar';
 import { FixtureForm } from '../components/Match/FixtureForm';
 import { MatchDataAction } from '../components/Match/MatchDataForm';
 import { MatchMomentum } from '../components/Match/MatchMomentum';
-import { FixtureCard, PlayedMatchCard } from '../components/Match/MatchListCards';
+import { FixtureRow, PlayedMatchRow } from '../components/Match/MatchListRows';
 import { Tooltip } from '../components/Tooltip';
 import { MATCH_DATA, isMissing, manualDataNames, ZERO_PLAUSIBLE, type MatchDatum } from '../domain/models/matchDataRules';
 import { Badge, BackLink, Button, Card, Empty, IconButton, PageHeader, Stat, StatRow, Tabs } from '../components/ui';
@@ -335,7 +335,8 @@ export function MatchesPage() {
                       `${teamDisplay(m.awayTeamRef, m.awayTeamName, m.awayTeamId).name} ${m.date}`,
               }}
               // Las 8 columnas no caben en un teléfono: por debajo de `md`, cada partido es una tarjeta.
-              card={(m) => <PlayedMatchCard m={m} />}
+              card={(m) => <PlayedMatchRow m={m} />}
+              cardLayout="lista"
               empty="Ningún partido con estos filtros."
               actions={(m) => (
                 <>
@@ -357,7 +358,8 @@ export function MatchesPage() {
               searchPlaceholder="Buscar partido pendiente…"
               pageSize={10}
               initialSort={{ id: 'fecha', dir: 'asc' }}
-              card={(f) => <FixtureCard f={f} conProyeccion={projections.has(f.id)} />}
+              card={(f) => <FixtureRow f={f} conProyeccion={projections.has(f.id)} />}
+              cardLayout="lista"
               empty="No hay partidos pendientes. Añádelos arriba, cárgalos con el Excel de su competición o pulsa «Actualizar partidos». Cada uno genera su proyección."
               actions={(f) => {
                 const conProyeccion = projections.has(f.id);
