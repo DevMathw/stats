@@ -273,9 +273,25 @@ export class OfficialSourcesProvider implements FootballDataProvider {
         | (Partial<OfficialFetch> & { error?: string; file?: string | null })
         | null;
       if (!res.ok || !body?.matches) {
-        // Los intentos van al registro, uno por línea: no se amontonan en el mensaje.
-        this.failures.set(leagueId, { file: body?.file ?? null, attempts: body?.attempts ?? [] });
-        throw new ProviderError(body?.error ?? `El servidor local respondió ${res.status}`);
+        const attempts = body?.attempts ?? [];
+        // Enteros, uno por línea, van al registro de actualizaciones.
+        this.failures.set(leagueId, { file: body?.file ?? null, attempts });
+        /*
+         * Y en el mensaje va POR QUÉ falló cada fuente.
+         *
+         * Antes solo se decía «Ninguna fuente devolvió partidos utilizables», que no distingue entre
+         * «la fuente respondió 401», «publica otra temporada» y «el servidor local no está arrancado».
+         * El 02/12/2026 FotMob cerró su API y las 24 competiciones que dependen solo de él empezaron a
+         * dar ese mensaje: averiguar que la causa era un 401 ajeno costó abrir el código. Con el motivo
+         * delante se habría visto al instante.
+         *
+         * Solo el motivo, no la URL ni el orden: eso es lo que sigue siendo cosa del registro.
+         */
+        const porQue = attempts
+          .filter((a) => !a.ok && a.error)
+          .map((a) => `${a.source}: ${a.error}`)
+          .join(' · ');
+        throw new ProviderError(body?.error ?? `El servidor local respondió ${res.status}`, porQue || undefined);
       }
 
       const r = body as OfficialFetch;

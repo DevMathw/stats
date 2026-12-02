@@ -49,9 +49,15 @@ export function describeUpdateEntry(e: UpdateLogEntry): string {
 
 export function summarizeUpdateLog(entries: UpdateLogEntry[]): string {
   const ok = entries.filter((e) => e.ok).length;
-  return ok === 0
-    ? 'No se actualizó ninguna liga'
-    : `Actualización completada · ${ok}/${entries.length} ligas procesadas correctamente`;
+  if (ok > 0) return `Actualización completada · ${ok}/${entries.length} ligas procesadas correctamente`;
+  /*
+   * Sin una sola liga actualizada, «no se actualizó ninguna» no dice nada: lo accionable es POR QUÉ, y ya
+   * está en la entrada. Cuando fallan varias suele ser todas por lo mismo —el 02/12/2026, las 24 que
+   * dependen de FotMob se cayeron de golpe por un 401 suyo—, así que con el primer motivo basta; el
+   * desglose liga por liga sigue en el registro de actualizaciones.
+   */
+  const motivo = entries.find((e) => !e.ok)?.errors[0];
+  return motivo ? `No se actualizó ninguna liga · ${motivo}` : 'No se actualizó ninguna liga';
 }
 
 /** Suma los resúmenes de varias ligas en uno, para las pantallas que usan el formato antiguo. */

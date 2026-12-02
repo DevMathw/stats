@@ -80,4 +80,28 @@ describe('OfficialSourcesProvider', () => {
     await expect(p.getMatches('LaLiga')).rejects.toThrow('Ninguna fuente');
     expect(p.failures.get('LaLiga')).toEqual({ file: 'LaLiga.xlsx', attempts });
   });
+
+  /*
+   * «Ninguna fuente devolvió partidos utilizables» no dice nada accionable: el motivo de cada fuente sí.
+   * Con FotMob devolviendo 401 desde el 02/12/2026, es la diferencia entre saberlo de un vistazo y tener
+   * que abrir el código.
+   */
+  it('el motivo de cada fuente llega en el `detail` del error, no solo al registro', async () => {
+    const attempts = [
+      { source: 'premierleague.com', url: null, secondary: false, ok: false, error: 'publica la temporada «2025/2026», no la 2026/27' },
+      { source: 'FotMob', url: null, secondary: true, ok: false, error: 'respondió 401' },
+    ];
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ error: 'Ninguna fuente', attempts }), { status: 502 }));
+    const p = new OfficialSourcesProvider([LALIGA]);
+    await expect(p.getMatches('LaLiga')).rejects.toMatchObject({
+      message: 'Ninguna fuente',
+      detail: 'premierleague.com: publica la temporada «2025/2026», no la 2026/27 · FotMob: respondió 401',
+    });
+  });
+
+  it('sin intentos no inventa un detalle vacío', async () => {
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ error: 'Competición sin fuente configurada.' }), { status: 400 }));
+    const p = new OfficialSourcesProvider([LALIGA]);
+    await expect(p.getMatches('LaLiga')).rejects.toMatchObject({ message: 'Competición sin fuente configurada.', detail: undefined });
+  });
 });
