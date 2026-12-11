@@ -17,6 +17,8 @@ import { laLigaSource } from './sources/laliga.ts';
 import { bundesligaSource } from './sources/bundesliga.ts';
 import { tffSource } from './sources/tff.ts';
 import { fotmobSource } from './sources/fotmob.ts';
+import { footballDataSource } from './sources/footballData.ts';
+import { FOOTBALL_DATA_CODE_BY_SLUG } from '../../src/domain/models/footballDataCodes.ts';
 import { unavailableSource } from './sources/unavailable.ts';
 import { SOURCE_POLICY } from '../../src/domain/models/sourcePolicy.ts';
 import { LEAGUE_TIME_ZONES } from '../../src/domain/models/leagueTimeZones.ts';
@@ -93,7 +95,7 @@ export const leagueBySlug = (slug: string) => LEAGUES.find((l) => l.slug === slu
  * Lo que necesita el cliente: qué 23 competiciones hay, cómo dar de alta las que le falten y qué
  * fuentes consulta cada una, en su orden. Sale de `sourcesFor`, así la interfaz no copia el registro.
  */
-export function leagueList(now = new Date()) {
+export function leagueList(now = new Date(), footballDataKey: string | null = null) {
   const inicio = europeanSeasonStart(now);
   const season = `${inicio}/${String(inicio + 1).slice(2)}`;
   return LEAGUES.map((entry) => ({
@@ -104,7 +106,7 @@ export function leagueList(now = new Date()) {
     file: entry.file,
     officialUrl: entry.officialUrl,
     season,
-    sources: sourcesFor(entry, now).map((s) => ({
+    sources: sourcesFor(entry, now, footballDataKey).map((s) => ({
       name: s.name,
       secondary: s.secondary,
       url: s.secondary ? (s.site ?? null) : entry.officialUrl,
@@ -120,14 +122,25 @@ export function leagueList(now = new Date()) {
  * en las demás (decidido con el usuario el 14/09/2026). FotMob completa SOLO lo que la oficial no publica.
  * FBref y Sofascore (403) y Flashscore (sus términos prohíben extraer sus datos) ya no se consultan.
  */
-export function sourcesFor(entry: LeagueEntry, now = new Date()): MatchSource[] {
+export function sourcesFor(entry: LeagueEntry, now = new Date(), footballDataKey: string | null = null): MatchSource[] {
   const zona = LEAGUE_TIME_ZONES[entry.slug];
   if (!zona) throw new Error(`${entry.slug} no tiene zona horaria en LEAGUE_TIME_ZONES`);
   const fotmob = fotmobSource(entry.fotmobId, zona);
-  if (SOURCE_POLICY.get(entry.slug) !== 'oficial+fotmob') return [fotmob];
+
+  /*
+   * football-data.org va DELANTE de FotMob, y es deliberado: publica qué cubre cada plan y da una
+   * clave para usarlo, mientras que los términos de FotMob prohíben el acceso automatizado. Entre una
+   * fuente con permiso y otra sin él, se pide antes la que lo tiene.
+   *
+   * Solo entra si hay clave configurada y la competición está mapeada; si no, la cadena queda como estaba.
+   */
+  const codigo = FOOTBALL_DATA_CODE_BY_SLUG[entry.slug];
+  const licenciada = footballDataKey && codigo ? [footballDataSource(codigo, footballDataKey, zona)] : [];
+
+  if (SOURCE_POLICY.get(entry.slug) !== 'oficial+fotmob') return [...licenciada, fotmob];
   const oficial =
     typeof entry.official === 'function'
       ? entry.official(now)
       : unavailableSource(entry.official.site, entry.official.url, entry.official.reason, false);
-  return [oficial, fotmob];
+  return [oficial, ...licenciada, fotmob];
 }

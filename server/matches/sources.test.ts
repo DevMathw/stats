@@ -10,6 +10,8 @@ import {
   readBundesligaStats,
 } from './sources/bundesliga.ts';
 import { parseTffWeek } from './sources/tff.ts';
+import { anioDeTemporada, parseFootballData } from './sources/footballData.ts';
+import { FOOTBALL_DATA_CODE_BY_SLUG } from '../../src/domain/models/footballDataCodes.ts';
 import { fotmobCardMinimums, parseFotmobLeague, parseFotmobStats, subfase, splitRound, type FmMatch } from './sources/fotmob.ts';
 import { AllSourcesFailed, fetchLeague, sameSeason } from './fetchLeague.ts';
 import { SourceError, type MatchSource, type SourceMatch, type SourceResult } from './types.ts';
@@ -567,5 +569,84 @@ describe('estadísticas por partido', () => {
       xGHome: 2.0319, xGAway: 0.6512, halfTimeHome: 2, halfTimeAway: 0,
     });
     expect(readBundesligaStats(html, 'DFL-MAT-OTRO')).toBeNull();
+  });
+});
+
+/*
+ * football-data.org, la fuente con licencia que sustituye a FotMob en las competiciones que puede.
+ * Lo que se comprueba aquí es lo que de verdad puede romperse en silencio: la fecha local y la
+ * jornada. Un día de desvío cambia de jornada un partido; una jornada inventada lo coloca donde no va.
+ */
+describe('football-data.org', () => {
+  const RESPUESTA = {
+    filters: { season: '2026' },
+    matches: [
+      {
+        id: 497450,
+        // 01:00 UTC del día 3 es todavía el día 2 en Brasil: la fecha oficial es la de allí.
+        utcDate: '2026-11-03T01:00:00Z',
+        status: 'FINISHED',
+        matchday: 33,
+        stage: 'REGULAR_SEASON',
+        homeTeam: { name: 'CR Flamengo' },
+        awayTeam: { name: 'SE Palmeiras' },
+        score: { fullTime: { home: 2, away: 1 }, halfTime: { home: 1, away: 0 } },
+      },
+      {
+        id: 497451,
+        utcDate: '2026-11-09T19:00:00Z',
+        status: 'TIMED',
+        matchday: 34,
+        homeTeam: { name: 'Santos FC' },
+        awayTeam: { name: 'Grêmio FBPA' },
+        score: { fullTime: { home: null, away: null } },
+      },
+      // Sin jornada: se cuenta en las notas y se marca `round: null`, no se inventa una.
+      { id: 497452, utcDate: '2026-11-10T19:00:00Z', status: 'POSTPONED', matchday: null, homeTeam: { name: 'A' }, awayTeam: { name: 'B' }, score: {} },
+    ],
+  };
+
+  it('pasa la fecha a la hora oficial de la competición, no a UTC', () => {
+    const { matches } = parseFootballData(RESPUESTA, 'America/Sao_Paulo', 'u');
+    expect(matches[0]).toMatchObject({
+      sourceId: '497450', round: 33, date: '2026-11-02', homeTeam: 'CR Flamengo',
+      homeGoals: 2, awayGoals: 1, homeHalfTime: 1, awayHalfTime: 0, status: 'finished', phase: null,
+    });
+    expect(matches[0].utc).toBe('2026-11-03T01:00:00.000Z');
+  });
+
+  it('un pendiente no trae marcador: queda en null, nunca en 0', () => {
+    const { matches } = parseFootballData(RESPUESTA, 'America/Sao_Paulo', 'u');
+    expect(matches[1]).toMatchObject({ round: 34, status: 'scheduled', homeGoals: null, awayGoals: null });
+  });
+
+  it('sin jornada no se inventa ninguna, y queda dicho en las notas', () => {
+    const { matches, notes } = parseFootballData(RESPUESTA, 'America/Sao_Paulo', 'u');
+    expect(matches[2]).toMatchObject({ round: null, status: 'postponed' });
+    expect(notes).toEqual(['1 partidos sin jornada publicada: no se cargan']);
+  });
+
+  it('la temporada sale de la propia respuesta', () => {
+    expect(parseFootballData(RESPUESTA, 'America/Sao_Paulo', 'u').season).toBe('2026');
+  });
+
+  it('sin equipos o sin fecha, el partido se descarta en vez de entrar a medias', () => {
+    const roto = { filters: { season: '2026' }, matches: [{ id: 1, status: 'FINISHED', homeTeam: { name: 'A' }, score: {} }] };
+    expect(parseFootballData(roto, 'America/Sao_Paulo', 'u').matches).toEqual([]);
+  });
+
+  it('el año que pide la API sale de la temporada del libro', () => {
+    expect(anioDeTemporada('2026/27')).toBe('2026');
+    expect(anioDeTemporada('2026')).toBe('2026');
+    expect(anioDeTemporada('sin año')).toBeNull();
+  });
+
+  /* Los códigos se derivan de un solo mapa; esto fija los que el registro necesita de verdad. */
+  it('las competiciones del registro tienen su código', () => {
+    expect(FOOTBALL_DATA_CODE_BY_SLUG['bra.1']).toBe('BSA');
+    expect(FOOTBALL_DATA_CODE_BY_SLUG['eng.2']).toBe('ELC');
+    expect(FOOTBALL_DATA_CODE_BY_SLUG['col.1']).toBe('CLP');
+    // Bolivia no está en su catálogo: sin código, la cadena se queda como estaba.
+    expect(FOOTBALL_DATA_CODE_BY_SLUG['bol.1']).toBeUndefined();
   });
 });

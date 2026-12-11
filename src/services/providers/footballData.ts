@@ -16,6 +16,7 @@
 import { api } from '../apiBase';
 import type { Fixture, League, Match, Team } from '../../types';
 import type { ProviderCompetition } from '../../domain/models/competitionMatcher';
+import { FOOTBALL_DATA_CODES } from '../../domain/models/footballDataCodes';
 import { buildTeamId, resolveMatchId } from '../../domain/models/ids';
 import {
   EMPTY_STATISTICS,
@@ -25,37 +26,6 @@ import {
   type MatchStatistics,
 } from './types';
 
-/**
- * Liga (como se llama en LIGAS) → código de competición de football-data.org.
- * Verificado contra `GET /v4/competitions` el 08/09/2026.
- */
-export const FOOTBALL_DATA_CODES: Record<string, string> = {
-  'Premier League': 'PL',
-  Championship: 'ELC',
-  LaLiga: 'PD',
-  'Serie A': 'SA',
-  Bundesliga: 'BL1',
-  'Ligue 1': 'FL1',
-  Eredivisie: 'DED',
-  'Liga Portugal (Primeira Liga)': 'PPL',
-  'Brasileirao Serie A': 'BSA',
-  'Champions League': 'CL',
-  'UEFA Champions League': 'CL',
-  // De pago en football-data.org (TIER_TWO / TIER_FOUR): se dejan mapeadas para que el error
-  // que se muestre sea "no incluida en tu plan" y no "sin mapear".
-  'Europa League': 'EL',
-  'UEFA Europa League': 'EL',
-  'Conference League': 'UCL',
-  'UEFA Conference League': 'UCL',
-  Superliga: 'DSU',
-  'Belgian Pro League': 'BJL',
-  'Super Lig': 'TSL',
-  'Primera Division (Liga Profesional)': 'ASL',
-  'Primera Division (Campeonato Nacional)': 'CPD',
-  'Primera A (Liga BetPlay Dimayor)': 'CLP',
-  'Primera Division (Uruguay)': 'UPD',
-  'LigaPro Serie A': 'ELP',
-};
 
 /** El plan que football-data.org llama TIER_ONE es el gratuito. */
 export const FREE_PLAN = 'TIER_ONE';

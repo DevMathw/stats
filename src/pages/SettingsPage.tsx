@@ -11,7 +11,7 @@ import { CompetitionForm } from '../components/Layout/CompetitionForm';
 import { toast } from '../components/Toast';
 import { fmtInt } from '../utils/format';
 import { PARAM_EXCEL_NAMES, PARAM_LABELS, validateWeights } from '../domain/models/params';
-import { FOOTBALL_DATA_CODES } from '../services/providers/footballData';
+import { FOOTBALL_DATA_CODES } from '../domain/models/footballDataCodes';
 import type { ModelParams } from '../types';
 import { useStore } from '../store/useStore';
 import { rosterFor, teamRef } from '../domain/models/teamIdentity';

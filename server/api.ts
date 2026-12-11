@@ -13,7 +13,7 @@ import { LEAGUES, leagueBySlug, leagueList, sourcesFor } from './matches/registr
 import { writeLeagueExcel, type LeagueExcelPayload } from './leagueExcel.ts';
 import { fetchMatchStats, type ListCache, type MatchStatsRequest } from './matches/matchStats.ts';
 import { fetchMomentum, type MomentumRequest } from './matches/momentum.ts';
-import { handleFootballDataKeyRequest, handleStoreRequest, openStore, type Respuesta } from './storage/appStore.ts';
+import { footballDataKey, handleFootballDataKeyRequest, handleStoreRequest, openStore, type Respuesta } from './storage/appStore.ts';
 import { handleBettingRequest } from './storage/bettingStore.ts';
 import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -54,6 +54,15 @@ const calendarios: ListCache = new Map();
 /** Base de datos local (`data/analisis-futbol.sqlite`), abierta la primera vez que se usa. La comparten las rutas y el proxy. */
 let almacen: DatabaseSync | null = null;
 export const baseDeDatos = () => (almacen ??= openStore(RUTA_BASE));
+
+/** La clave de football-data.org, o `null` si no hay base o no está configurada. */
+function claveFootballData(): string | null {
+  try {
+    return footballDataKey(baseDeDatos());
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Respuesta JSON, comprimida cuando compensa.
@@ -123,13 +132,14 @@ export function montarApi(middlewares: Middlewares, httpServer: CerrableServer) 
    * todos los intentos. Ver `server/matches/`.
    */
   middlewares.use('/api/official-matches', async (req, res) => {
-    if (req.method === 'GET') return json(res, 200, leagueList());
+    if (req.method === 'GET') return json(res, 200, leagueList(new Date(), claveFootballData()));
     if (req.method !== 'POST') return json(res, 405, { error: 'Usa GET o POST.' });
     const body = await readJson<{ slug?: string; season?: string }>(req, 10_000);
     const entry = body?.slug ? leagueBySlug(body.slug) : undefined;
     if (!entry || !body?.season) return json(res, 400, { error: 'Competición sin fuente configurada.' });
     try {
-      const r = await fetchLeague(sourcesFor(entry), body.season);
+      // La clave sale de la base y se queda en el servidor, igual que en el proxy: nunca va al navegador.
+      const r = await fetchLeague(sourcesFor(entry, new Date(), claveFootballData()), body.season);
       json(res, 200, { league: { name: entry.name, file: entry.file, officialUrl: entry.officialUrl }, ...r });
     } catch (e) {
       const attempts = e instanceof AllSourcesFailed ? e.attempts : [];
