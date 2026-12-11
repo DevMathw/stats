@@ -31,7 +31,7 @@ import {
 } from '../domain/calculations/matchDerived';
 import { applyFilters } from '../domain/statistics/dashboard';
 import type { EmptyStat, Filters, Fixture, League, Match } from '../types';
-import { useStore } from '../store/useStore';
+import { useIsLeagueHidden, useStore } from '../store/useStore';
 import { MatchTeams, TeamLabel } from '../components/TeamLabel';
 import { seasonKey } from '../domain/models/season';
 import { paraNombreDeArchivo } from '../utils/download';
@@ -53,12 +53,19 @@ export function MatchesPage() {
   const statsBusyId = useStore((s) => s.statsBusyId);
   const status = useStore((s) => s.status);
   const fillMissingWithZero = useStore((s) => s.fillMissingWithZero);
+  /*
+   * Las competiciones apartadas tampoco se listan aquí. Es filtro de VISTA: sus partidos siguen en la
+   * base y el modelo los sigue contando; lo que se quita es verlos mezclados con las que están al día.
+   * Se recuperan desde Competiciones, que es la única pantalla donde siguen saliendo siempre.
+   */
+  const ocultas = useIsLeagueHidden();
 
   /** El dato concreto que se está filtrando, si lo hay: es el que se puede cargar desde un .txt. */
   const datoFiltrado = useMemo(() => MATCH_DATA.find((d) => d.id === filters.emptyStat), [filters.emptyStat]);
 
   // Sin el filtro de dato que falta: sobre estos se cuenta qué falta en la liga (o selección) actual.
-  const sinFiltroDeDato = useMemo(() => applyFilters(matches, filters), [matches, filters]);
+  const visibles = useMemo(() => (ocultas.size === 0 ? matches : matches.filter((m) => !ocultas.has(m.leagueId))), [matches, ocultas]);
+  const sinFiltroDeDato = useMemo(() => applyFilters(visibles, filters), [visibles, filters]);
   const filtered = useMemo(
     () =>
       sinFiltroDeDato
@@ -74,6 +81,7 @@ export function MatchesPage() {
     () =>
       fixtures
       .filter((f) => {
+        if (ocultas.has(f.leagueId)) return false;
         if (filters.country && f.country !== filters.country) return false;
         if (filters.leagueId && f.leagueId !== filters.leagueId) return false;
         if (filters.round !== null && f.round !== filters.round) return false;
@@ -84,7 +92,7 @@ export function MatchesPage() {
         return true;
       })
         .sort((a, b) => a.date.localeCompare(b.date)),
-    [fixtures, filters],
+    [fixtures, filters, ocultas],
   );
 
   /**

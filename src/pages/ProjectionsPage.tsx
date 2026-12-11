@@ -14,7 +14,7 @@ import { RoundLabel } from '../components/RoundLabel';
 import { describeLeagueRounds } from '../domain/statistics/leagueRounds';
 import type { ModelPick } from '../domain/betting/modelPick';
 import type { MatchProjection, OutcomePick } from '../types';
-import { useStore } from '../store/useStore';
+import { useIsLeagueHidden, useStore } from '../store/useStore';
 import { MatchTeams, TeamLabel } from '../components/TeamLabel';
 import { ModelComposition } from '../components/Match/ModelComposition';
 import { AiInsight } from '../components/Match/AiInsight';
@@ -261,7 +261,14 @@ function EstadoDeLosModelos() {
 }
 
 export function ProjectionsPage() {
-  const projections = useStore((s) => s.derived.projections);
+  const todasLasProyecciones = useStore((s) => s.derived.projections);
+  // Las competiciones apartadas no listan próximos partidos. El modelo las sigue usando enteras:
+  // esto filtra lo que SE VE, no lo que se calcula.
+  const ocultas = useIsLeagueHidden();
+  const projections = useMemo(
+    () => (ocultas.size === 0 ? todasLasProyecciones : todasLasProyecciones.filter((p) => !ocultas.has(p.leagueId))),
+    [todasLasProyecciones, ocultas],
+  );
   const roundsByLeague = useStore((s) => s.derived.roundsByLeague);
   const filters = useStore((s) => s.filters);
   const teams = useStore((s) => s.derived.teams);

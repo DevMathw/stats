@@ -24,7 +24,7 @@ import { MIN_CONFIDENCE, PICK_PROBABILITY } from '../domain/betting/modelPick';
 import { FAMILY_LABEL, MARKET_FAMILIES, marketFamily, type MarketFamily } from '../domain/betting/marketFamily';
 import { longDate } from '../utils/matchTime';
 import { fmt, fmtInt, fmtPct } from '../utils/format';
-import { useStore } from '../store/useStore';
+import { useIsLeagueHidden, useStore } from '../store/useStore';
 import type { MatchProjection } from '../types';
 
 /** Chip de filtro: el estado activo se ve por color y por `aria-pressed`, no solo por color. */
@@ -48,7 +48,13 @@ const Cuenta = ({ n, activo }: { n: number; activo: boolean }) => (
 );
 
 export function OpportunitiesPage() {
-  const projections = useStore((s) => s.derived.projections);
+  const todasLasProyecciones = useStore((s) => s.derived.projections);
+  // Ver nota en Proyecciones: filtro de vista, nunca del modelo.
+  const ocultas = useIsLeagueHidden();
+  const projections = useMemo(
+    () => (ocultas.size === 0 ? todasLasProyecciones : todasLasProyecciones.filter((p) => !ocultas.has(p.leagueId))),
+    [todasLasProyecciones, ocultas],
+  );
   const filters = useStore((s) => s.filters);
   const teams = useStore((s) => s.derived.teams);
   const leagues = useStore((s) => s.leagues);

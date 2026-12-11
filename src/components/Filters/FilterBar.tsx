@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { SlidersHorizontal, X } from 'lucide-react';
-import { useStore } from '../../store/useStore';
+import { useStore, useVisibleLeagues } from '../../store/useStore';
 import { countryName } from '../../domain/models/countries';
 import { Button, Field, inputClass } from '../ui';
 import { CountryFlag } from '../LeagueLabel';
@@ -33,7 +33,8 @@ export function FilterBar({ show = ['country', 'league', 'team', 'round', 'dates
   const filters = useStore((s) => s.filters);
   const setFilters = useStore((s) => s.setFilters);
   const resetFilters = useStore((s) => s.resetFilters);
-  const leagues = useStore((s) => s.leagues);
+  // Igual que en la cabecera: las apartadas no se ofrecen. Se recuperan en Competiciones.
+  const leagues = useVisibleLeagues();
   const matches = useStore((s) => s.matches);
   const fixtures = useStore((s) => s.fixtures);
 

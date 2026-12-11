@@ -1,6 +1,6 @@
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMemo, useRef } from 'react';
-import { Eye, FileUp, RefreshCw, Trophy } from 'lucide-react';
+import { Eye, EyeOff, FileUp, RefreshCw, Snowflake, Trophy } from 'lucide-react';
 import { fmtInt } from '../utils/format';
 import { Badge, BackLink, Button, Callout, Card, Empty, FormBadges, IconButton, inputClass, PageHeader, Procedencia, Stat, StatRow } from '../components/ui';
 import { DataTable, type Column } from '../components/DataTable';
@@ -12,6 +12,7 @@ import { formatRound } from '../domain/models/ids';
 import { describeLeagueRounds } from '../domain/statistics/leagueRounds';
 import { seasonTable } from '../domain/statistics/seasonTable';
 import { formSequence } from '../domain/statistics/form';
+import { healthOf, leagueHealth } from '../domain/statistics/leagueHealth';
 import { compareSeasons, seasonKey } from '../domain/models/season';
 import { shortDate } from '../utils/matchTime';
 import { competitionFormat, describeFormat } from '../domain/models/competitionFormat';
@@ -62,6 +63,9 @@ export function LeaguesPage() {
   const refreshLeague = useStore((s) => s.refreshLeague);
   const importLeagueExcel = useStore((s) => s.importLeagueExcel);
   const status = useStore((s) => s.status);
+  const updateLog = useStore((s) => s.updateLog);
+  const hiddenLeagues = useStore((s) => s.hiddenLeagues);
+  const toggleLeagueHidden = useStore((s) => s.toggleLeagueHidden);
 
   // Equipos por competición: los que aparecen como local o visitante en algo cargado.
   const teamsByLeague = useMemo(() => {
@@ -81,6 +85,10 @@ export function LeaguesPage() {
     for (const x of matches) m.set(x.leagueId, (m.get(x.leagueId) ?? 0) + 1);
     return m;
   }, [matches]);
+
+  // La marca sale del registro: aparece sola cuando una fuente cae y se va sola cuando vuelve. Va aquí,
+  // por encima del return de «sin competiciones»: un hook no puede quedar detrás de una condición.
+  const salud = useMemo(() => leagueHealth(updateLog), [updateLog]);
 
   if (leagues.length === 0)
     return (
@@ -111,6 +119,8 @@ export function LeaguesPage() {
   };
 
   const ocupado = status !== 'idle';
+  const ocultas = new Set(hiddenLeagues);
+
   const columns: Column<League>[] = [
     {
       id: 'liga',
@@ -131,6 +141,17 @@ export function LeaguesPage() {
             {r && r.pendingInStartedRounds > 0 && (
               <Badge tone="warning" title="Partidos sin jugar de jornadas ya empezadas: aplazados o rezagados">
                 +{r.pendingInStartedRounds}
+              </Badge>
+            )}
+            {/* Lo cargado sigue valiendo; lo que no se puede es traer más. Por eso avisa, no alarma. */}
+            {healthOf(salud, l.id).congelada && (
+              <Badge tone="warning" title={`No se pudo actualizar: ${healthOf(salud, l.id).motivo}. Los partidos ya cargados siguen siendo válidos y el modelo los sigue usando.`}>
+                <Snowflake size={11} aria-hidden /> Sin fuente
+              </Badge>
+            )}
+            {ocultas.has(l.id) && (
+              <Badge title="Apartada de los selectores y de las listas de próximos partidos. Sus datos siguen enteros.">
+                Oculta
               </Badge>
             )}
           </span>
@@ -267,6 +288,16 @@ export function LeaguesPage() {
           actions={(l) => (
             <>
               <IconButton icon={<Eye size={16} />} label={`Ver ficha de ${l.name}`} to={`/ligas/${encodeURIComponent(l.id)}`} />
+              <IconButton
+                icon={ocultas.has(l.id) ? <EyeOff size={16} /> : <Eye size={16} />}
+                label={ocultas.has(l.id) ? `Volver a mostrar ${l.name}` : `Ocultar ${l.name}`}
+                tooltip={
+                  ocultas.has(l.id)
+                    ? `Devuelve ${l.name} a los selectores y a las listas de próximos partidos.`
+                    : `Aparta ${l.name} de los selectores y de las listas de próximos partidos. No se borra nada: sus partidos siguen en la base y el modelo los sigue usando.`
+                }
+                onClick={() => toggleLeagueHidden(l.id)}
+              />
               <IconButton
                 icon={<RefreshCw size={16} />}
                 label={`Actualizar partidos de ${l.name}`}

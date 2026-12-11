@@ -14,12 +14,14 @@ import { formatRound } from '../domain/models/ids';
 import { RoundLabel } from '../components/RoundLabel';
 import { awayPossession, resultFT, scoreline } from '../domain/calculations/matchDerived';
 import type { FormWindow, Match, SplitStats, StatAggregate, TeamStats } from '../types';
-import { useStore } from '../store/useStore';
+import { useIsLeagueHidden, useStore } from '../store/useStore';
 import { formSequence } from '../domain/statistics/form';
 import { TeamLabel } from '../components/TeamLabel';
 
 export function TeamsPage() {
   const stats = useStore((s) => s.derived.statsByTeamId);
+  // Ver la nota de Partidos: filtro de vista, nunca del modelo.
+  const ocultas = useIsLeagueHidden();
   const filters = useStore((s) => s.filters);
   const status = useStore((s) => s.status);
   const navigate = useNavigate();
@@ -27,10 +29,11 @@ export function TeamsPage() {
   const rows = useMemo(
     () =>
       [...stats.values()]
+        .filter((s) => !ocultas.has(s.leagueId))
         .filter((s) => !filters.leagueId || s.leagueId === filters.leagueId)
         .filter((s) => !filters.country || s.country === filters.country)
         .filter((s) => !filters.teamId || s.teamId === filters.teamId),
-    [stats, filters],
+    [stats, filters, ocultas],
   );
 
   // El máximo del conjunto visible da la escala de las barras: comparar es el objetivo.

@@ -19,7 +19,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { Activity, CalendarClock, Command, RefreshCw, Search, Settings, Wallet } from 'lucide-react';
-import { useStore } from '../../store/useStore';
+import { useStore, useVisibleLeagues } from '../../store/useStore';
 import { useThemeSync } from '../../store/useTheme';
 import { useFiltersInUrl } from '../../store/useFiltersInUrl';
 import { Button, IconButton, PageSkeleton } from '../ui';
@@ -48,7 +48,8 @@ export function AppShell() {
   const refreshLeagueWithStats = useStore((s) => s.refreshLeagueWithStats);
   const statsBusyId = useStore((s) => s.statsBusyId);
   const matches = useStore((s) => s.matches.length);
-  const leagues = useStore((s) => s.leagues);
+  // Las apartadas no salen en el selector: para eso se apartan. Se recuperan en Competiciones.
+  const leagues = useVisibleLeagues();
   const filters = useStore((s) => s.filters);
   const setFilters = useStore((s) => s.setFilters);
 

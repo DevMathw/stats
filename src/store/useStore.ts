@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { create } from 'zustand';
 import { persist, type PersistStorage } from 'zustand/middleware';
 import type {
@@ -132,6 +133,18 @@ interface State {
   /** Registro de la última ejecución de «Actualizar partidos», una entrada por liga. */
   updateLog: UpdateLogEntry[];
   /**
+   * Competiciones que el usuario ha apartado de la vista.
+   *
+   * Es un filtro de PRESENTACIÓN y nada más: sus partidos siguen en la base, siguen contando en las
+   * medias de la liga y en las frecuencias con las que el modelo decide un pick. Quitarlas de ahí
+   * cambiaría la matemática en silencio y los picks dejarían de ser comparables con los de ayer.
+   *
+   * Existe porque desde el 02/12/2026, con la API de FotMob cerrada, 20 de las 32 competiciones no se
+   * pueden actualizar: sus datos siguen siendo válidos pero se van quedando viejos, y estorban en los
+   * selectores de quien solo mira las que están al día.
+   */
+  hiddenLeagues: string[];
+  /**
    * Qué archivo histórico dio origen a cada competición-temporada: nombre, fecha de carga, partidos,
    * rango y qué campos traía. Es la trazabilidad de los datos con los que se entrenan los modelos.
    */
@@ -160,6 +173,8 @@ interface State {
   derived: Derived;
 
   setFilters: (f: Partial<Filters>) => void;
+  /** Aparta una competición de la vista, o la devuelve. Nunca toca sus datos. */
+  toggleLeagueHidden: (leagueId: string) => void;
   resetFilters: () => void;
   setParams: (p: Partial<ModelParams>) => void;
   setSeasonId: (leagueId: string, seasonId: string) => void;
@@ -336,7 +351,27 @@ type Guardado = Pick<
   | 'lastUpdate'
   | 'importIssues'
   | 'updateLog'
+  | 'hiddenLeagues'
 >;
+
+/**
+ * Las competiciones que SE VEN: las que no están apartadas.
+ *
+ * La usan los selectores y las listas de próximos partidos. Nunca el modelo: `derived` se calcula con
+ * todas, porque las frecuencias por liga que deciden un pick tienen que seguir saliendo de los mismos
+ * partidos que ayer.
+ */
+export const useVisibleLeagues = () => {
+  const leagues = useStore((s) => s.leagues);
+  const hidden = useStore((s) => s.hiddenLeagues);
+  return useMemo(() => (hidden.length === 0 ? leagues : leagues.filter((l) => !hidden.includes(l.id))), [leagues, hidden]);
+};
+
+/** `true` si esa competición está apartada de la vista. */
+export const useIsLeagueHidden = () => {
+  const hidden = useStore((s) => s.hiddenLeagues);
+  return useMemo(() => new Set(hidden), [hidden]);
+};
 
 /**
  * Nada se escribe si la lectura de lo guardado falló (un migrate o un merge con error): persist guardaría el estado
@@ -514,6 +549,7 @@ export const useStore = create<State>()(
         statsBusyId: null,
         lastSync: null,
         updateLog: [],
+        hiddenLeagues: [],
         datasets: [],
         predictionRun: null,
         predictionProgress: null,
@@ -525,6 +561,14 @@ export const useStore = create<State>()(
         derived: EMPTY_DERIVED,
 
         setFilters: (f) => set({ filters: { ...get().filters, ...f } }),
+        toggleLeagueHidden: (leagueId) => {
+          const ocultas = new Set(get().hiddenLeagues);
+          if (!ocultas.delete(leagueId)) ocultas.add(leagueId);
+          // Si la competición oculta era la del filtro, el filtro vuelve a «todas»: si no, la pantalla
+          // se queda vacía señalando una liga que ya no aparece en ningún selector.
+          const filters = get().filters.leagueId === leagueId ? { ...get().filters, leagueId: null, teamId: null } : get().filters;
+          set({ hiddenLeagues: [...ocultas], filters });
+        },
         resetFilters: () => set({ filters: EMPTY_FILTERS }),
 
         setParams: (p) => {
@@ -1326,6 +1370,7 @@ export const useStore = create<State>()(
         lastUpdate: s.lastUpdate,
         importIssues: s.importIssues,
         updateLog: s.updateLog,
+        hiddenLeagues: s.hiddenLeagues,
         datasets: s.datasets,
         predictionRun: s.predictionRun,
         predictionModels: s.predictionModels,

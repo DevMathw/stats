@@ -10,7 +10,7 @@ import { fmt, fmtInt, fmtPct } from '../utils/format';
 import { applyFilters, calculateKpis, calculateLeagueSummary, roundTrend, type LeagueSummaryRow } from '../domain/statistics/dashboard';
 import { describeLeagueRounds } from '../domain/statistics/leagueRounds';
 import type { StandingRow, TeamStats } from '../types';
-import { useStore } from '../store/useStore';
+import { useIsLeagueHidden, useStore } from '../store/useStore';
 import { TeamLabel } from '../components/TeamLabel';
 import { MatchHeroCard } from '../components/Match/MatchHeroCard';
 import { MatchRow } from '../components/Match/MatchRow';
@@ -26,6 +26,7 @@ export function DashboardPage() {
   const leagues = useStore((s) => s.leagues);
   const status = useStore((s) => s.status);
   const navigate = useNavigate();
+  const ocultas = useIsLeagueHidden();
 
   const filtered = useMemo(() => applyFilters(matches, filters), [matches, filters]);
   const kpis = useMemo(() => calculateKpis(filtered), [filtered]);
@@ -47,13 +48,15 @@ export function DashboardPage() {
    */
   const upcoming = useMemo(() => {
     const cercanos = [...derived.projections]
+      // Las apartadas no asoman por la portada; el modelo las sigue contando.
+      .filter((p) => !ocultas.has(p.leagueId))
       .filter((p) => !filters.leagueId || p.leagueId === filters.leagueId)
       .sort((a, b) => a.date.localeCompare(b.date))
       .slice(0, 12);
     const orden = new Map<string, number>();
     for (const p of cercanos) if (!orden.has(p.leagueId)) orden.set(p.leagueId, orden.size);
     return cercanos.sort((a, b) => orden.get(a.leagueId)! - orden.get(b.leagueId)! || a.date.localeCompare(b.date));
-  }, [derived.projections, filters.leagueId]);
+  }, [derived.projections, filters.leagueId, ocultas]);
 
   // El primero es el destacado y los demás van en filas. Los picks, solo de los que se enseñan: el
   // cálculo es por partido y pedirlos de los 2.269 pendientes para pintar 12 sería tirar el trabajo.
