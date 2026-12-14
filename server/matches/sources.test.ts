@@ -703,15 +703,21 @@ describe('TheSportsDB', () => {
   });
 
   /*
-   * Cada liga etiqueta su temporada a su manera y puede haber DOS que encajen: Colombia publica «2026»
-   * (394 partidos) y «2026-2027» (25). Quedarse con la última daba 25 de 394, así que se devuelven las
-   * candidatas y quien llama se queda con la que más trae.
+   * Cada liga etiqueta su temporada a su manera y pueden encajar DOS, que hay que traer las dos porque
+   * son fases distintas de la misma campaña: en Colombia «2026» es la fase regular (hasta el 14/11) y
+   * «2026-2027» los cuadrangulares y la final (20/11 → 16/12). Quedarse con la que más partidos trae
+   * descartaba justo los que se estaban jugando, y por eso la liga no avanzaba.
    */
-  it('devuelve las etiquetas de temporada que encajan, no solo la última', () => {
+  it('devuelve todas las etiquetas de temporada que encajan', () => {
     expect(temporadasCandidatas(['2024-2025', '2025-2026', '2026-2027'], '2026/27')).toEqual(['2026-2027']);
     expect(temporadasCandidatas(['2025', '2026'], '2026/27')).toEqual(['2026']);
-    expect(temporadasCandidatas(['2026', '2026-2027'], '2026/27')).toEqual(['2026-2027', '2026']);
+    expect(temporadasCandidatas(['2026', '2026-2027'], '2026/27')).toEqual(['2026', '2026-2027']);
     expect(temporadasCandidatas(['2024-2025'], '2026/27')).toEqual([]);
+  });
+
+  it('al juntar dos fases, un partido repetido entra una sola vez', () => {
+    const uno = { idEvent: '7', strTimestamp: '2026-12-16 23:00:00', strHomeTeam: 'A', strAwayTeam: 'B', intRound: '6' };
+    expect(parseSportsDb([uno, { ...uno }], 'America/Bogota').matches).toHaveLength(1);
   });
 
   it('traduce sus nombres de estadística a los del libro', () => {
