@@ -11,6 +11,7 @@ import {
 } from './sources/bundesliga.ts';
 import { parseTffWeek } from './sources/tff.ts';
 import { anioDeTemporada, parseFootballData } from './sources/footballData.ts';
+import { SPORTSDB_BY_SLUG, parseSportsDb, parseSportsDbStats, temporadasCandidatas } from './sources/sportsDb.ts';
 import { FOOTBALL_DATA_CODE_BY_SLUG } from '../../src/domain/models/footballDataCodes.ts';
 import { fotmobCardMinimums, parseFotmobLeague, parseFotmobStats, subfase, splitRound, type FmMatch } from './sources/fotmob.ts';
 import { AllSourcesFailed, fetchLeague, sameSeason } from './fetchLeague.ts';
@@ -648,5 +649,94 @@ describe('football-data.org', () => {
     expect(FOOTBALL_DATA_CODE_BY_SLUG['col.1']).toBe('CLP');
     // Bolivia no está en su catálogo: sin código, la cadena se queda como estaba.
     expect(FOOTBALL_DATA_CODE_BY_SLUG['bol.1']).toBeUndefined();
+  });
+});
+
+/*
+ * TheSportsDB, la fuente que recupera las 20 competiciones que FotMob dejó sin actualizar.
+ * Se comprueba lo que puede romperse sin avisar: la fecha local, la jornada y el nombre de la temporada.
+ */
+describe('TheSportsDB', () => {
+  const EVENTOS = [
+    {
+      idEvent: '2499795',
+      // 01:00 UTC del día 3 es todavía el día 2 en Bolivia: la fecha oficial es la de allí.
+      strTimestamp: '2026-11-03 01:00:00',
+      strHomeTeam: 'The Strongest',
+      strAwayTeam: 'Bolívar',
+      intHomeScore: '2',
+      intAwayScore: '1',
+      intRound: '18',
+      strStatus: 'FT',
+    },
+    { idEvent: '2', strTimestamp: '2026-11-09 19:00:00', strHomeTeam: 'A', strAwayTeam: 'B', intHomeScore: null, intAwayScore: null, intRound: '19', strStatus: 'NS' },
+    // MLS no numera jornadas y la fuente manda 0: 0 no es una jornada, es «no la publica».
+    { idEvent: '3', strTimestamp: '2026-11-10 19:00:00', strHomeTeam: 'C', strAwayTeam: 'D', intHomeScore: '1', intAwayScore: '1', intRound: '0', strStatus: 'FT' },
+    { idEvent: '4', strTimestamp: '2026-11-11 19:00:00', strHomeTeam: 'E', strAwayTeam: 'F', intHomeScore: null, intAwayScore: null, intRound: '20', strPostponed: 'yes' },
+  ];
+
+  it('pasa la fecha a la hora oficial de la competición, no a UTC', () => {
+    const { matches } = parseSportsDb(EVENTOS, 'America/La_Paz');
+    expect(matches[0]).toMatchObject({
+      sourceId: '2499795', round: 18, date: '2026-11-02', homeTeam: 'The Strongest',
+      homeGoals: 2, awayGoals: 1, status: 'finished', phase: null, homeHalfTime: null,
+    });
+    expect(matches[0].utc).toBe('2026-11-03T01:00:00.000Z');
+  });
+
+  it('un pendiente no trae marcador: queda en null, nunca en 0', () => {
+    expect(parseSportsDb(EVENTOS, 'America/La_Paz').matches[1]).toMatchObject({ status: 'scheduled', homeGoals: null, awayGoals: null });
+  });
+
+  it('la jornada 0 es «sin jornada», y se dice en las notas', () => {
+    const { matches, notes } = parseSportsDb(EVENTOS, 'America/La_Paz');
+    expect(matches[2].round).toBeNull();
+    expect(notes).toEqual(['1 partidos sin jornada publicada: no se cargan']);
+  });
+
+  it('un aplazado se marca como tal aunque no traiga estado', () => {
+    expect(parseSportsDb(EVENTOS, 'America/La_Paz').matches[3].status).toBe('postponed');
+  });
+
+  it('sin equipos o sin instante, el partido se descarta en vez de entrar a medias', () => {
+    expect(parseSportsDb([{ idEvent: '9', strHomeTeam: 'A', intRound: '1' }], 'America/La_Paz').matches).toEqual([]);
+  });
+
+  /*
+   * Cada liga etiqueta su temporada a su manera y puede haber DOS que encajen: Colombia publica «2026»
+   * (394 partidos) y «2026-2027» (25). Quedarse con la última daba 25 de 394, así que se devuelven las
+   * candidatas y quien llama se queda con la que más trae.
+   */
+  it('devuelve las etiquetas de temporada que encajan, no solo la última', () => {
+    expect(temporadasCandidatas(['2024-2025', '2025-2026', '2026-2027'], '2026/27')).toEqual(['2026-2027']);
+    expect(temporadasCandidatas(['2025', '2026'], '2026/27')).toEqual(['2026']);
+    expect(temporadasCandidatas(['2026', '2026-2027'], '2026/27')).toEqual(['2026-2027', '2026']);
+    expect(temporadasCandidatas(['2024-2025'], '2026/27')).toEqual([]);
+  });
+
+  it('traduce sus nombres de estadística a los del libro', () => {
+    const v = parseSportsDbStats([
+      { strStat: 'Corner Kicks', intHome: '9', intAway: '0' },
+      { strStat: 'Yellow Cards', intHome: '2', intAway: '3' },
+      { strStat: 'Ball Possession', intHome: '67', intAway: '33' },
+      { strStat: 'Shots on Goal', intHome: '10', intAway: '1' },
+      { strStat: 'Total Shots', intHome: '24', intAway: '3' },
+      { strStat: 'expected_goals', intHome: '3', intAway: '0' },
+    ]);
+    expect(v).toMatchObject({
+      cornersHome: 9, cornersAway: 0, yellowCardsHome: 2, yellowCardsAway: 3,
+      possessionHomePct: 67, shotsOnTargetHome: 10, shotsHome: 24, xGHome: 3, xGAway: 0,
+    });
+    // Lo que la fuente no manda queda `null`: nunca un 0 inventado.
+    expect(v.redCardsHome).toBeNull();
+    expect(v.foulsAway).toBeNull();
+    // El marcador no viene en ese endpoint, y eso apaga la comprobación de identidad a propósito.
+    expect(v.scoreHomeFound).toBeNull();
+  });
+
+  it('están mapeadas las 20 competiciones que FotMob dejó sin fuente', () => {
+    expect(Object.keys(SPORTSDB_BY_SLUG)).toHaveLength(20);
+    expect(SPORTSDB_BY_SLUG['bol.1']).toBe(4685);
+    expect(SPORTSDB_BY_SLUG['tur.1']).toBe(4339);
   });
 });

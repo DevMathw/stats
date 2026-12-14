@@ -13,7 +13,7 @@ import { LEAGUES, leagueBySlug, leagueList, sourcesFor } from './matches/registr
 import { writeLeagueExcel, type LeagueExcelPayload } from './leagueExcel.ts';
 import { fetchMatchStats, type ListCache, type MatchStatsRequest } from './matches/matchStats.ts';
 import { fetchMomentum, type MomentumRequest } from './matches/momentum.ts';
-import { footballDataKey, handleFootballDataKeyRequest, handleStoreRequest, openStore, type Respuesta } from './storage/appStore.ts';
+import { footballDataKey, handleFootballDataKeyRequest, handleSportsDbKeyRequest, handleStoreRequest, openStore, sportsDbKey, type Respuesta } from './storage/appStore.ts';
 import { handleBettingRequest } from './storage/bettingStore.ts';
 import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -55,12 +55,13 @@ const calendarios: ListCache = new Map();
 let almacen: DatabaseSync | null = null;
 export const baseDeDatos = () => (almacen ??= openStore(RUTA_BASE));
 
-/** La clave de football-data.org, o `null` si no hay base o no está configurada. */
-function claveFootballData(): string | null {
+/** Las claves de los proveedores, o `null` si no hay base o no están configuradas. */
+function claves(): { footballData: string | null; sportsDb: string | null } {
   try {
-    return footballDataKey(baseDeDatos());
+    const db = baseDeDatos();
+    return { footballData: footballDataKey(db), sportsDb: sportsDbKey(db) };
   } catch {
-    return null;
+    return { footballData: null, sportsDb: null };
   }
 }
 
@@ -132,14 +133,14 @@ export function montarApi(middlewares: Middlewares, httpServer: CerrableServer) 
    * todos los intentos. Ver `server/matches/`.
    */
   middlewares.use('/api/official-matches', async (req, res) => {
-    if (req.method === 'GET') return json(res, 200, leagueList(new Date(), claveFootballData()));
+    if (req.method === 'GET') return json(res, 200, leagueList(new Date(), claves()));
     if (req.method !== 'POST') return json(res, 405, { error: 'Usa GET o POST.' });
     const body = await readJson<{ slug?: string; season?: string }>(req, 10_000);
     const entry = body?.slug ? leagueBySlug(body.slug) : undefined;
     if (!entry || !body?.season) return json(res, 400, { error: 'Competición sin fuente configurada.' });
     try {
-      // La clave sale de la base y se queda en el servidor, igual que en el proxy: nunca va al navegador.
-      const r = await fetchLeague(sourcesFor(entry, new Date(), claveFootballData()), body.season);
+      // Las claves salen de la base y se quedan en el servidor, igual que en el proxy: no van al navegador.
+      const r = await fetchLeague(sourcesFor(entry, new Date(), claves(), body.season), body.season);
       json(res, 200, { league: { name: entry.name, file: entry.file, officialUrl: entry.officialUrl }, ...r });
     } catch (e) {
       const attempts = e instanceof AllSourcesFailed ? e.attempts : [];
@@ -166,7 +167,7 @@ export function montarApi(middlewares: Middlewares, httpServer: CerrableServer) 
     ) {
       return json(res, 400, { error: 'Hacen falta la competición, la jornada, la fecha y el marcador.' });
     }
-    json(res, 200, await fetchMatchStats(sourcesFor(entry), body, calendarios));
+    json(res, 200, await fetchMatchStats(sourcesFor(entry, new Date(), claves(), body.season), body, calendarios));
   });
 
   /**
@@ -229,6 +230,7 @@ export function montarApi(middlewares: Middlewares, httpServer: CerrableServer) 
   middlewares.use('/api/store', conBase(handleStoreRequest));
   middlewares.use('/api/betting', conBase(handleBettingRequest));
   middlewares.use('/api/football-data/key', conBase((db, method, _path, body) => handleFootballDataKeyRequest(db, method, body)));
+  middlewares.use('/api/sportsdb/key', conBase((db, method, _path, body) => handleSportsDbKeyRequest(db, method, body)));
 
   /**
    * Escudos oficiales a través de caché local: cada uno se descarga una sola vez del CDN

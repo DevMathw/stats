@@ -46,25 +46,29 @@ function TemaDeLaInterfaz() {
   );
 }
 
-const RUTA_CLAVE = api('/api/football-data/key');
-
-/** La clave se guarda en el servidor local y el proxy la añade a cada petición: el navegador no la vuelve a leer. */
-function ClaveFootballData() {
+/**
+ * La clave de un proveedor. Se guarda en el servidor y este la añade a cada petición: el navegador no
+ * la vuelve a leer nunca.
+ *
+ * Estaba escrito a medida para football-data.org; al entrar TheSportsDB (14/12/2026) se parametriza en
+ * vez de copiarlo, que serían sesenta líneas repetidas separándose con el primer arreglo.
+ */
+function ClaveDeProveedor({ ruta, rotulo, id, ayuda }: { ruta: string; rotulo: string; id: string; ayuda: string }) {
   const [configurada, setConfigurada] = useState<boolean | null>(null);
   const [clave, setClave] = useState('');
   const [enviando, setEnviando] = useState(false);
 
   useEffect(() => {
-    fetch(RUTA_CLAVE)
+    fetch(ruta)
       .then((r) => (r.ok ? (r.json() as Promise<{ configured: boolean }>) : null))
       .then((b) => setConfigurada(b?.configured ?? null))
       .catch(() => setConfigurada(null));
-  }, []);
+  }, [ruta]);
 
   const enviar = async (method: 'POST' | 'DELETE') => {
     setEnviando(true);
     try {
-      const r = await fetch(RUTA_CLAVE, {
+      const r = await fetch(ruta, {
         method,
         headers: { 'content-type': 'application/json' },
         body: method === 'POST' ? JSON.stringify({ key: clave }) : undefined,
@@ -73,7 +77,7 @@ function ClaveFootballData() {
       if (!r.ok || typeof b?.configured !== 'boolean') throw new Error(b?.error ?? `respuesta ${r.status}`);
       setConfigurada(b.configured);
       setClave('');
-      toast(b.configured ? 'Clave guardada en el servidor local.' : 'Clave quitada.');
+      toast(b.configured ? `Clave de ${rotulo} guardada en el servidor.` : `Clave de ${rotulo} quitada.`);
     } catch (e) {
       toast(`No se pudo guardar la clave: ${(e as Error).message}`, 'error');
     } finally {
@@ -83,16 +87,16 @@ function ClaveFootballData() {
 
   return (
     <div className="flex flex-col gap-1">
-      <label htmlFor="clave-football-data" className="text-[11px] font-medium text-muted">
-        Clave de football-data.org
+      <label htmlFor={id} className="text-[11px] font-medium text-muted">
+        Clave de {rotulo}
       </label>
       <div className="flex flex-wrap items-center gap-2">
         <input
-          id="clave-football-data"
+          id={id}
           type="password"
           autoComplete="off"
           className={`${inputClass} w-64 max-w-full`}
-          placeholder={configurada ? 'guardada · escribe otra para cambiarla' : 'pega aquí tu clave gratuita'}
+          placeholder={configurada ? 'guardada · escribe otra para cambiarla' : ayuda}
           value={clave}
           onChange={(e) => setClave(e.target.value)}
         />
@@ -106,7 +110,7 @@ function ClaveFootballData() {
         )}
       </div>
       <span className="text-[11px] text-muted">
-        {configurada === null ? 'Sin conexión con el servidor local' : configurada ? 'Guardada en el servidor local' : 'Sin clave'}
+        {configurada === null ? 'Sin conexión con el servidor' : configurada ? 'Guardada en el servidor' : 'Sin clave'}
       </span>
     </div>
   );
@@ -478,7 +482,19 @@ export function SettingsPage() {
         {tab === 'proveedor' && (
           <div className="space-y-4 p-4">
             <div className="flex flex-wrap items-end gap-3 rounded-card border border-border bg-surface-2 p-3">
-              <ClaveFootballData />
+              <ClaveDeProveedor
+                ruta={api('/api/football-data/key')}
+                rotulo="football-data.org"
+                id="clave-football-data"
+                ayuda="pega aquí tu clave gratuita"
+              />
+              {/* Es la que recupera las 20 competiciones que FotMob dejó sin fuente. */}
+              <ClaveDeProveedor
+                ruta={api('/api/sportsdb/key')}
+                rotulo="TheSportsDB"
+                id="clave-sportsdb"
+                ayuda="pega aquí tu clave de pago"
+              />
               <label className="flex flex-col gap-1">
                 <span className="text-[11px] font-medium text-muted">Partidos pendientes a mantener</span>
                 <select className={inputClass} value={fixtureHorizon} onChange={(e) => setFixtureHorizon(Number(e.target.value))}>

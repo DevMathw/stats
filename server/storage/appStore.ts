@@ -333,36 +333,55 @@ export function readStore(db: DatabaseSync): { value: PersistedValue | null; ini
 }
 
 const CLAVE_FOOTBALL_DATA = 'football-data.org';
+const CLAVE_SPORTSDB = 'thesportsdb.com';
 
-/** Clave de football-data.org, solo para el servidor: ni `readStore` ni ninguna ruta la devuelven. */
-export function footballDataKey(db: DatabaseSync): string | null {
-  const r = db.prepare('SELECT value FROM server_secrets WHERE key = ?').get(CLAVE_FOOTBALL_DATA) as Registro | undefined;
+/**
+ * Una clave de proveedor, solo para el servidor: ni `readStore` ni ninguna ruta la devuelven.
+ *
+ * Estaba escrito a medida para football-data.org. Al entrar TheSportsDB (14/12/2026) se parametriza en
+ * vez de duplicarlo: dos copias de la misma consulta se separan en cuanto una cambie.
+ */
+function leerSecreto(db: DatabaseSync, nombre: string): string | null {
+  const r = db.prepare('SELECT value FROM server_secrets WHERE key = ?').get(nombre) as Registro | undefined;
   return r ? String(r.value) : null;
 }
 
-function guardarClave(db: DatabaseSync, valor: string | null) {
+function guardarSecreto(db: DatabaseSync, nombre: string, valor: string | null) {
   if (!valor) {
-    db.prepare('DELETE FROM server_secrets WHERE key = ?').run(CLAVE_FOOTBALL_DATA);
+    db.prepare('DELETE FROM server_secrets WHERE key = ?').run(nombre);
     return;
   }
   db.prepare(
     'INSERT INTO server_secrets (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at',
-  ).run(CLAVE_FOOTBALL_DATA, valor, new Date().toISOString());
+  ).run(nombre, valor, new Date().toISOString());
 }
 
-/** `/api/football-data/key`: GET dice si hay clave (nunca cuál), POST la guarda y DELETE la quita. */
-export function handleFootballDataKeyRequest(db: DatabaseSync, method: string, body: unknown): { status: number; body: unknown } {
-  if (method === 'GET') return { status: 200, body: { configured: footballDataKey(db) !== null } };
+export const footballDataKey = (db: DatabaseSync): string | null => leerSecreto(db, CLAVE_FOOTBALL_DATA);
+export const sportsDbKey = (db: DatabaseSync): string | null => leerSecreto(db, CLAVE_SPORTSDB);
+
+const guardarClave = (db: DatabaseSync, valor: string | null) => guardarSecreto(db, CLAVE_FOOTBALL_DATA, valor);
+
+/** GET dice si hay clave (nunca cuál), POST la guarda y DELETE la quita. */
+function manejarClave(db: DatabaseSync, nombre: string, rotulo: string, method: string, body: unknown): { status: number; body: unknown } {
+  if (method === 'GET') return { status: 200, body: { configured: leerSecreto(db, nombre) !== null } };
   if (method === 'DELETE') {
-    guardarClave(db, null);
+    guardarSecreto(db, nombre, null);
     return { status: 200, body: { configured: false } };
   }
   if (method !== 'POST') return { status: 405, body: { error: 'Usa GET, POST o DELETE.' } };
   const clave = esObjeto(body) && esTexto(body.key) ? body.key.trim() : '';
-  if (!clave || clave.length > 200) return { status: 400, body: { error: 'Escribe la clave de football-data.org.' } };
-  guardarClave(db, clave);
+  if (!clave || clave.length > 200) return { status: 400, body: { error: `Escribe la clave de ${rotulo}.` } };
+  guardarSecreto(db, nombre, clave);
   return { status: 200, body: { configured: true } };
 }
+
+/** `/api/football-data/key`. */
+export const handleFootballDataKeyRequest = (db: DatabaseSync, method: string, body: unknown) =>
+  manejarClave(db, CLAVE_FOOTBALL_DATA, 'football-data.org', method, body);
+
+/** `/api/sportsdb/key`. */
+export const handleSportsDbKeyRequest = (db: DatabaseSync, method: string, body: unknown) =>
+  manejarClave(db, CLAVE_SPORTSDB, 'TheSportsDB', method, body);
 
 const esObjeto = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const esTexto = (x: unknown): x is string => typeof x === 'string';

@@ -19,6 +19,13 @@ import { tffSource } from './sources/tff.ts';
 import { fotmobSource } from './sources/fotmob.ts';
 import { footballDataSource } from './sources/footballData.ts';
 import { FOOTBALL_DATA_CODE_BY_SLUG } from '../../src/domain/models/footballDataCodes.ts';
+import { SPORTSDB_BY_SLUG, sportsDbSource } from './sources/sportsDb.ts';
+
+/** Las claves de los proveedores que necesitan una. Sin ella, esa fuente no entra en la cadena. */
+export interface ClavesDeProveedor {
+  footballData: string | null;
+  sportsDb: string | null;
+}
 import { unavailableSource } from './sources/unavailable.ts';
 import { SOURCE_POLICY } from '../../src/domain/models/sourcePolicy.ts';
 import { LEAGUE_TIME_ZONES } from '../../src/domain/models/leagueTimeZones.ts';
@@ -95,7 +102,7 @@ export const leagueBySlug = (slug: string) => LEAGUES.find((l) => l.slug === slu
  * Lo que necesita el cliente: qué 23 competiciones hay, cómo dar de alta las que le falten y qué
  * fuentes consulta cada una, en su orden. Sale de `sourcesFor`, así la interfaz no copia el registro.
  */
-export function leagueList(now = new Date(), footballDataKey: string | null = null) {
+export function leagueList(now = new Date(), claves: ClavesDeProveedor = { footballData: null, sportsDb: null }) {
   const inicio = europeanSeasonStart(now);
   const season = `${inicio}/${String(inicio + 1).slice(2)}`;
   return LEAGUES.map((entry) => ({
@@ -106,7 +113,7 @@ export function leagueList(now = new Date(), footballDataKey: string | null = nu
     file: entry.file,
     officialUrl: entry.officialUrl,
     season,
-    sources: sourcesFor(entry, now, footballDataKey).map((s) => ({
+    sources: sourcesFor(entry, now, claves, season).map((s) => ({
       name: s.name,
       secondary: s.secondary,
       url: s.secondary ? (s.site ?? null) : entry.officialUrl,
@@ -122,7 +129,13 @@ export function leagueList(now = new Date(), footballDataKey: string | null = nu
  * en las demás (decidido con el usuario el 14/09/2026). FotMob completa SOLO lo que la oficial no publica.
  * FBref y Sofascore (403) y Flashscore (sus términos prohíben extraer sus datos) ya no se consultan.
  */
-export function sourcesFor(entry: LeagueEntry, now = new Date(), footballDataKey: string | null = null): MatchSource[] {
+export function sourcesFor(
+  entry: LeagueEntry,
+  now = new Date(),
+  claves: ClavesDeProveedor = { footballData: null, sportsDb: null },
+  /** La temporada que se pide: TheSportsDB necesita saberla para elegir cómo la etiqueta esa liga. */
+  season = '',
+): MatchSource[] {
   const zona = LEAGUE_TIME_ZONES[entry.slug];
   if (!zona) throw new Error(`${entry.slug} no tiene zona horaria en LEAGUE_TIME_ZONES`);
   const fotmob = fotmobSource(entry.fotmobId, zona);
@@ -135,12 +148,20 @@ export function sourcesFor(entry: LeagueEntry, now = new Date(), footballDataKey
    * Solo entra si hay clave configurada y la competición está mapeada; si no, la cadena queda como estaba.
    */
   const codigo = FOOTBALL_DATA_CODE_BY_SLUG[entry.slug];
-  const licenciada = footballDataKey && codigo ? [footballDataSource(codigo, footballDataKey, zona)] : [];
+  const sdbId = SPORTSDB_BY_SLUG[entry.slug];
+  const licenciadas = [
+    ...(claves.footballData && codigo ? [footballDataSource(codigo, claves.footballData, zona)] : []),
+    /*
+     * TheSportsDB va después de football-data.org: cubre más ligas (las 20 congeladas) pero sus
+     * estadísticas solo llegan en 7 de ellas, así que donde las dos sirven, se prefiere la otra.
+     */
+    ...(claves.sportsDb && sdbId ? [sportsDbSource(sdbId, claves.sportsDb, zona, season)] : []),
+  ];
 
-  if (SOURCE_POLICY.get(entry.slug) !== 'oficial+fotmob') return [...licenciada, fotmob];
+  if (SOURCE_POLICY.get(entry.slug) !== 'oficial+fotmob') return [...licenciadas, fotmob];
   const oficial =
     typeof entry.official === 'function'
       ? entry.official(now)
       : unavailableSource(entry.official.site, entry.official.url, entry.official.reason, false);
-  return [oficial, ...licenciada, fotmob];
+  return [oficial, ...licenciadas, fotmob];
 }
