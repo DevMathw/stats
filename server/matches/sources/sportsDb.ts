@@ -113,11 +113,6 @@ export function parseSportsDb(events: SdbEvent[], timeZone: string): { matches: 
   let sinJornada = 0;
 
   for (const e of events) {
-    // Al juntar dos fases, un partido que apareciera en las dos entraría repetido.
-    if (e.idEvent) {
-      if (vistos.has(e.idEvent)) continue;
-      vistos.add(e.idEvent);
-    }
     const local = e.strHomeTeam;
     const visitante = e.strAwayTeam;
     const instante = e.strTimestamp;
@@ -130,6 +125,16 @@ export function parseSportsDb(events: SdbEvent[], timeZone: string): { matches: 
     // La fuente publica UTC; el libro guarda la fecha oficial de la competición. Un partido a las
     // 01:00 UTC es todavía el día anterior en Sudamérica, y en UTC le cambiaría la jornada.
     const { date, time } = zonedDateTime(d, timeZone);
+
+    /*
+     * Al juntar dos fases, un partido que esté en las dos entraría repetido. No basta con el id:
+     * Venezuela publica dos partidos del 16/09 en sus dos etiquetas con idEvent DISTINTO, así que se
+     * mira también fecha y equipos, que es lo que de verdad identifica al partido.
+     */
+    const huella = `${date}|${local}|${visitante}`;
+    if (vistos.has(huella) || (e.idEvent && vistos.has(e.idEvent))) continue;
+    vistos.add(huella);
+    if (e.idEvent) vistos.add(e.idEvent);
     // Su `intRound` vale 0 en las ligas sin jornadas (MLS): 0 no es una jornada, es «no la publica».
     const jornada = numero(e.intRound) || null;
     if (jornada === null) sinJornada++;

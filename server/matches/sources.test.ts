@@ -718,6 +718,10 @@ describe('TheSportsDB', () => {
   it('al juntar dos fases, un partido repetido entra una sola vez', () => {
     const uno = { idEvent: '7', strTimestamp: '2026-12-16 23:00:00', strHomeTeam: 'A', strAwayTeam: 'B', intRound: '6' };
     expect(parseSportsDb([uno, { ...uno }], 'America/Bogota').matches).toHaveLength(1);
+    // Y con OTRO id: Venezuela publica así dos partidos en sus dos etiquetas, y por id no se cazaban.
+    expect(parseSportsDb([uno, { ...uno, idEvent: '99' }], 'America/Bogota').matches).toHaveLength(1);
+    // Dos partidos distintos el mismo día no se confunden.
+    expect(parseSportsDb([uno, { ...uno, idEvent: '8', strAwayTeam: 'C' }], 'America/Bogota').matches).toHaveLength(2);
   });
 
   it('traduce sus nombres de estadística a los del libro', () => {
