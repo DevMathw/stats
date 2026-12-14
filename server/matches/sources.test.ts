@@ -11,7 +11,8 @@ import {
 } from './sources/bundesliga.ts';
 import { parseTffWeek } from './sources/tff.ts';
 import { anioDeTemporada, parseFootballData } from './sources/footballData.ts';
-import { FASE_SIN_JORNADA, SPORTSDB_BY_SLUG, parseSportsDb, parseSportsDbStats, temporadasCandidatas } from './sources/sportsDb.ts';
+import { SPORTSDB_BY_SLUG, parseSportsDb, parseSportsDbStats, temporadasCandidatas } from './sources/sportsDb.ts';
+import { FASE_SIN_JORNADA } from '../../src/domain/models/phases.ts';
 import { FOOTBALL_DATA_CODE_BY_SLUG } from '../../src/domain/models/footballDataCodes.ts';
 import { fotmobCardMinimums, parseFotmobLeague, parseFotmobStats, subfase, splitRound, type FmMatch } from './sources/fotmob.ts';
 import { AllSourcesFailed, fetchLeague, sameSeason } from './fetchLeague.ts';

@@ -5,6 +5,7 @@
  * Todas devuelven `null` cuando falta alguno de los operandos, replicando el `""`
  * del Excel. Nunca 0.
  */
+import { isKnockoutPhase } from '../models/phases';
 import type { EmptyStat, Match } from '../../types';
 import { MATCH_DATA, isMissing } from '../models/matchDataRules';
 
@@ -93,9 +94,14 @@ export function hasResult(m: Match): boolean {
 /**
  * Cuenta en el análisis (estadísticas, forma, tabla, H2H, SoS, proyecciones y validación del modelo): tiene marcador y
  * no es un resultado adjudicado. Liquidar picks y el avance de jornadas siguen con `hasResult`. Ver DIFF-09.
+ *
+ * Desde el 14/12/2026 tampoco cuentan las ELIMINATORIAS. Un cuartos de final no es un partido de liga:
+ * sumarlos daba equipos con partidos jugados de más que los de su propia competición. Siguen guardados
+ * y visibles en Partidos, y los pendientes siguen siendo apostables: lo que dejan es de pesar en las
+ * cifras. Los torneos completos («Apertura», «Clausura») sí cuentan, que son la liga. Ver `phases.ts`.
  */
 export function countsForAnalysis(m: Match): boolean {
-  return hasResult(m) && !m.awarded;
+  return hasResult(m) && !m.awarded && !isKnockoutPhase(m.phase);
 }
 
 /** Puntos obtenidos por un equipo en un partido concreto. */

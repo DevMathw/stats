@@ -26,6 +26,7 @@ import { getJson } from '../http.ts';
 import { sameSeason } from '../fetchLeague.ts';
 import { SourceError, statValues, type MatchSource, type SourceMatch, type SourceStatus } from '../types.ts';
 import { zonedDateTime } from '../../../src/domain/models/leagueTimeZones.ts';
+import { FASE_SIN_JORNADA } from '../../../src/domain/models/phases.ts';
 
 const BASE = 'https://www.thesportsdb.com/api/v1/json';
 
@@ -106,15 +107,6 @@ function estado(e: SdbEvent, conMarcador: boolean): SourceStatus {
   if (s === '1H' || s === '2H' || s === 'HT' || s === 'LIVE') return 'live';
   return 'scheduled';
 }
-
-/**
- * Nombre de la fase para los partidos que la fuente publica SIN jornada.
- *
- * Dice solo lo que se sabe. La fuente manda `intRound: 0` y ni un campo más —comprobado en v1 y en v2,
- * 50 campos, ninguno de fase—, así que no se puede afirmar que sea una final ni una liguilla: de los 11
- * de Argentina unos son eliminatorias del Apertura y alguno un partido reprogramado suelto.
- */
-export const FASE_SIN_JORNADA = 'Sin jornada publicada';
 
 export function parseSportsDb(events: SdbEvent[], timeZone: string): { matches: SourceMatch[]; notes: string[] } {
   const matches: SourceMatch[] = [];
