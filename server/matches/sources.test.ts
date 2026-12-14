@@ -11,7 +11,7 @@ import {
 } from './sources/bundesliga.ts';
 import { parseTffWeek } from './sources/tff.ts';
 import { anioDeTemporada, parseFootballData } from './sources/footballData.ts';
-import { SPORTSDB_BY_SLUG, parseSportsDb, parseSportsDbStats, temporadasCandidatas } from './sources/sportsDb.ts';
+import { FASE_SIN_JORNADA, SPORTSDB_BY_SLUG, parseSportsDb, parseSportsDbStats, temporadasCandidatas } from './sources/sportsDb.ts';
 import { FOOTBALL_DATA_CODE_BY_SLUG } from '../../src/domain/models/footballDataCodes.ts';
 import { fotmobCardMinimums, parseFotmobLeague, parseFotmobStats, subfase, splitRound, type FmMatch } from './sources/fotmob.ts';
 import { AllSourcesFailed, fetchLeague, sameSeason } from './fetchLeague.ts';
@@ -688,10 +688,31 @@ describe('TheSportsDB', () => {
     expect(parseSportsDb(EVENTOS, 'America/La_Paz').matches[1]).toMatchObject({ status: 'scheduled', homeGoals: null, awayGoals: null });
   });
 
-  it('la jornada 0 es «sin jornada», y se dice en las notas', () => {
+  /*
+   * La jornada 0 de la fuente es «no la publico», y son justo los partidos decisivos. Antes se
+   * descartaban por exigir el libro jornada numérica; ahora van a una fase propia, numerados por
+   * jornada de juego: los del mismo día comparten jornada y el orden sale de las fechas.
+   */
+  it('los partidos sin jornada van a su propia fase, numerados por fecha', () => {
     const { matches, notes } = parseSportsDb(EVENTOS, 'America/La_Paz');
-    expect(matches[2].round).toBeNull();
-    expect(notes).toEqual(['1 partidos sin jornada publicada: no se cargan']);
+    expect(matches[2]).toMatchObject({ phase: FASE_SIN_JORNADA, round: 1 });
+    expect(notes).toEqual([`1 partidos sin jornada: van a la fase «${FASE_SIN_JORNADA}»`]);
+    // Los numerados no se tocan: siguen sin fase.
+    expect(matches[0]).toMatchObject({ round: 18, phase: null });
+  });
+
+  it('numera por jornada de juego: mismo día, misma jornada', () => {
+    const sin = (id: string, fecha: string, visitante: string) => ({
+      idEvent: id, strTimestamp: `${fecha} 19:00:00`, strHomeTeam: 'A', strAwayTeam: visitante, intRound: '0',
+      intHomeScore: '1', intAwayScore: '0',
+    });
+    // Ida y vuelta de una final, con dos partidos el primer día.
+    const { matches } = parseSportsDb(
+      [sin('1', '2026-12-16', 'B'), sin('2', '2026-12-13', 'C'), sin('3', '2026-12-13', 'D')],
+      'America/Bogota',
+    );
+    const por = Object.fromEntries(matches.map((m) => [m.awayTeam, m.round]));
+    expect(por).toEqual({ C: 1, D: 1, B: 2 });
   });
 
   it('un aplazado se marca como tal aunque no traiga estado', () => {

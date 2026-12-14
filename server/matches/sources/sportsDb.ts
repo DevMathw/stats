@@ -107,6 +107,15 @@ function estado(e: SdbEvent, conMarcador: boolean): SourceStatus {
   return 'scheduled';
 }
 
+/**
+ * Nombre de la fase para los partidos que la fuente publica SIN jornada.
+ *
+ * Dice solo lo que se sabe. La fuente manda `intRound: 0` y ni un campo más —comprobado en v1 y en v2,
+ * 50 campos, ninguno de fase—, así que no se puede afirmar que sea una final ni una liguilla: de los 11
+ * de Argentina unos son eliminatorias del Apertura y alguno un partido reprogramado suelto.
+ */
+export const FASE_SIN_JORNADA = 'Sin jornada publicada';
+
 export function parseSportsDb(events: SdbEvent[], timeZone: string): { matches: SourceMatch[]; notes: string[] } {
   const matches: SourceMatch[] = [];
   const vistos = new Set<string>();
@@ -158,7 +167,22 @@ export function parseSportsDb(events: SdbEvent[], timeZone: string): { matches: 
     });
   }
 
-  const notes = sinJornada > 0 ? [`${sinJornada} partidos sin jornada publicada: no se cargan`] : [];
+  /*
+   * Los partidos sin jornada son los decisivos —la liguilla de Liga MX, la final de Uruguay, la de
+   * Colombia— y el libro exige jornada numérica, así que antes se descartaban todos.
+   *
+   * No se les inventa un número: se agrupan en una fase propia y se numeran por JORNADA DE JUEGO, que
+   * es lo que la fuente sí publica. Los que se juegan el mismo día son la misma jornada, igual que en
+   * el resto del libro, y el orden sale de las fechas, no de una suposición sobre el cuadro.
+   */
+  const fechas = [...new Set(matches.filter((m) => m.round === null).map((m) => m.date))].sort();
+  for (const m of matches) {
+    if (m.round !== null) continue;
+    m.phase = FASE_SIN_JORNADA;
+    m.round = fechas.indexOf(m.date) + 1;
+  }
+
+  const notes = sinJornada > 0 ? [`${sinJornada} partidos sin jornada: van a la fase «${FASE_SIN_JORNADA}»`] : [];
   return { matches, notes };
 }
 
